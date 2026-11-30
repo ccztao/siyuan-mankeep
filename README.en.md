@@ -89,10 +89,9 @@ Liquid Glass surfaces, blurred panels, inner highlights, soft shadows and pill c
 
 ## Installation
 
-1. `pnpm install && pnpm build`
-2. Copy the contents of `dist/` to `data/plugins/siyuan-mankeep/` in your workspace
-3. Restart SiYuan and enable **Mankeep Contacts** in Settings → Marketplace → Installed
-4. Click the Mankeep icon in the top bar and follow the wizard
+Install and enable **Mankeep Contacts** from the SiYuan marketplace.
+
+The first launch takes a little time to create the Mankeep notebook, contacts database and document. Wait for initialization to finish before entering data. Existing notebooks/documents with the same name are reused without being overwritten.
 
 ## Development
 
