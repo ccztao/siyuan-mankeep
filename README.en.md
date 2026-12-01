@@ -14,6 +14,14 @@ Local-first · native database · three themes · exportable and recoverable · 
 - **Relationships you can see**: related people, schools, companies, groups and dated experience become a relationship graph with focus, search, privacy mode and PNG export.
 - **Data that survives**: interactions, anniversaries, ledgers, organization records and logos are mirrored into a normal SiYuan document named `人脉数据备份` (Contacts Backup). If you keep the person documents, contacts database and backup document, the business data can be restored after reinstalling.
 
+## Recent fixes
+
+### 0.59.2
+
+- **Fixed the blank screen after uninstalling and reinstalling**: Mankeep now verifies that the notebook, host document and database referenced by its settings still exist. If they were deleted or moved, it rediscovers or rebuilds them from the original notebook name, so clearing the plugin data directory is no longer required.
+- If automatic recovery fails, the initialization wizard is shown instead of a blank page.
+- Recovery never deletes person documents, the contacts database or the Contacts Backup document.
+
 ## Features
 
 ### Home and contacts
@@ -119,6 +127,8 @@ To restore:
 3. Go to Settings → Data Export → Restore from backup document.
 
 Theme preferences are not included in the backup. If the backup document is also deleted, private plugin data cannot be recovered.
+
+After reinstalling, if the original workspace was moved or removed, Mankeep rediscovers or rebuilds the host document and database; if that fails, the initialization wizard is shown.
 
 ## Known limitations
 
