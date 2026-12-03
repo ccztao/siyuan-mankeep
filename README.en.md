@@ -136,3 +136,9 @@ After reinstalling, if the original workspace was moved or removed, Mankeep redi
 - A contact can have multiple organization experiences. The database organization column shows the current primary organization; full history lives in plugin data.
 - The graph only shows related people and organization history; it does not infer relationships.
 - Map search depends on OpenStreetMap/Photon or an Amap Web Service Key. Without a key, coverage of Chinese communities and POIs is limited.
+
+## Support the developer
+
+If Mankeep is useful to you, you are welcome to scan the code and buy the developer a coffee. Thank you for your support.
+
+![Appreciation code](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/appreciation.jpg)

@@ -85,3 +85,9 @@
 人物文档和数据库属于思源原生数据；界面主题偏好不在备份中。若「人脉数据备份」也被删除，插件私有数据无法恢复。
 
 卸载重装后若原工作区已被移动或删除，插件会自动重新发现/重建宿主文档和数据库；恢复失败时回到初始化向导。
+
+## 支持开发者
+
+如果 Mankeep 对你有帮助，欢迎扫码赞赏，感谢支持。
+
+![赞赏码](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/appreciation.jpg)
