@@ -16,6 +16,12 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 0.59.3
+
+- Removed province/city/district filters from Contacts; use group and recent-interaction filters instead.
+- Recent interaction filter supports 7 / 30 / 90 days and never interacted.
+- Upcoming birthdays and anniversaries now sit side by side on Home.
+
 ### 0.59.2
 
 - **Fixed the blank screen after uninstalling and reinstalling**: Mankeep now verifies that the notebook, host document and database referenced by its settings still exist. If they were deleted or moved, it rediscovers or rebuilds them from the original notebook name, so clearing the plugin data directory is no longer required.
@@ -63,7 +69,7 @@ Task Manager mentions use real SiYuan block references. Mankeep shows the backli
 - Aggregates home addresses and current company addresses, grouping contacts by address.
 - Home and company addresses support precise point selection and store six-decimal GCJ-02 coordinates.
 - Reuse an existing home address and share its coordinates; a family only needs to locate once.
-- People and organization lists support province / city / district filtering. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts.
+- Organization lists and the map support province / city / district filtering. Contacts can be filtered by interactions in the last 7 / 30 / 90 days, or never interacted. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts.
 - Choose **Amap (default), Baidu Maps or Google Maps** in Settings for opening addresses; external links never include contact or organization names.
 - An Amap Web Service Key enables door-level search by community, road or POI.
 
