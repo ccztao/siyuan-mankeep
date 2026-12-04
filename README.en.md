@@ -21,6 +21,7 @@ Local-first · native database · three themes · exportable and recoverable · 
 - Removed province/city/district filters from Contacts; use group and recent-interaction filters instead.
 - Recent interaction filter supports 7 / 30 / 90 days and never interacted.
 - Upcoming birthdays and anniversaries now sit side by side on Home.
+- Home columns are equal height with aligned bottoms.
 
 ### 0.59.2
 
