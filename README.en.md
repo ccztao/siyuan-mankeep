@@ -16,18 +16,31 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 0.59.4
+
+- Fixed multiple dropdowns opening at once, menus clipped by the window, and wrapped options.
+- Fixed the truncated "Province" label.
+- Home columns are equal height with aligned bottoms.
+- Sidebar subtitle changed from MANKEEP to 人脉管理.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 0.59.3
 
 - Removed province/city/district filters from Contacts; use group and recent-interaction filters instead.
 - Recent interaction filter supports 7 / 30 / 90 days and never interacted.
 - Upcoming birthdays and anniversaries now sit side by side on Home.
 - Home columns are equal height with aligned bottoms.
+- Custom floating dropdowns replace native selects across filters and forms.
 
 ### 0.59.2
 
 - **Fixed the blank screen after uninstalling and reinstalling**: Mankeep now verifies that the notebook, host document and database referenced by its settings still exist. If they were deleted or moved, it rediscovers or rebuilds them from the original notebook name, so clearing the plugin data directory is no longer required.
 - If automatic recovery fails, the initialization wizard is shown instead of a blank page.
 - Recovery never deletes person documents, the contacts database or the Contacts Backup document.
+
+</details>
 
 ## Features
 
