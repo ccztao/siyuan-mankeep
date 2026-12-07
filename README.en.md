@@ -16,6 +16,17 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 0.59.5
+
+- Home, Contacts, Organizations, Graph and Map share one fixed top-bar search field.
+- The Graph "By organization" dropdown can search full or short organization names.
+- Fixed multiple dropdowns opening at once, menus clipped by the window, and wrapped options.
+- Fixed the truncated "Province" label and unequal Home column heights.
+- Sidebar subtitle changed to 人脉管理.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 0.59.4
 
 - Fixed multiple dropdowns opening at once, menus clipped by the window, and wrapped options.
@@ -23,15 +34,14 @@ Local-first · native database · three themes · exportable and recoverable · 
 - Home columns are equal height with aligned bottoms.
 - Sidebar subtitle changed from MANKEEP to 人脉管理.
 
-<details>
-<summary>View previous versions</summary>
-
 ### 0.59.3
 
 - Removed province/city/district filters from Contacts; use group and recent-interaction filters instead.
 - Recent interaction filter supports 7 / 30 / 90 days and never interacted.
 - Upcoming birthdays and anniversaries now sit side by side on Home.
 - Home columns are equal height with aligned bottoms.
+- Unified top-bar search position across main pages
+- Searchable organization dropdown in the graph
 - Custom floating dropdowns replace native selects across filters and forms.
 
 ### 0.59.2
