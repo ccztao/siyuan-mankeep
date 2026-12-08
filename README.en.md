@@ -16,16 +16,21 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 0.59.6
+
+- Replaced map province filters with All / Default area scope modes.
+- Added a Default area setting (city or district) for map focus.
+- Organization names on the map now open organization details.
+- Home and office addresses accept pasted longitude/latitude.
+- Removed the redundant missing-coordinate hint.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 0.59.5
 
 - Home, Contacts, Organizations, Graph and Map share one fixed top-bar search field.
 - The Graph "By organization" dropdown can search full or short organization names.
-- Fixed multiple dropdowns opening at once, menus clipped by the window, and wrapped options.
-- Fixed the truncated "Province" label and unequal Home column heights.
-- Sidebar subtitle changed to 人脉管理.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 0.59.4
 
@@ -42,6 +47,7 @@ Local-first · native database · three themes · exportable and recoverable · 
 - Home columns are equal height with aligned bottoms.
 - Unified top-bar search position across main pages
 - Searchable organization dropdown in the graph
+- The map stays visible, fits the current filter, and shows coordinate coverage
 - Custom floating dropdowns replace native selects across filters and forms.
 
 ### 0.59.2
@@ -93,7 +99,7 @@ Task Manager mentions use real SiYuan block references. Mankeep shows the backli
 - Aggregates home addresses and current company addresses, grouping contacts by address.
 - Home and company addresses support precise point selection and store six-decimal GCJ-02 coordinates.
 - Reuse an existing home address and share its coordinates; a family only needs to locate once.
-- Organization lists and the map support province / city / district filtering. Contacts can be filtered by interactions in the last 7 / 30 / 90 days, or never interacted. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts.
+- Organization lists support region filtering. The map supports All / Default area scope, configured in Settings. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts. Organization names on the map open organization details, and home/office addresses accept pasted longitude/latitude.
 - Choose **Amap (default), Baidu Maps or Google Maps** in Settings for opening addresses; external links never include contact or organization names.
 - An Amap Web Service Key enables door-level search by community, road or POI.
 
