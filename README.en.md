@@ -16,6 +16,16 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 0.59.7
+
+- Organizations can sort by name or recently added, with ascending / descending direction.
+- Removed province / city / district filtering from Organizations.
+- Removed the duplicate search field from the Graph page.
+- Removed the workspace migration entry.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 0.59.6
 
 - Replaced map province filters with All / Default area scope modes.
@@ -23,9 +33,6 @@ Local-first · native database · three themes · exportable and recoverable · 
 - Organization names on the map now open organization details.
 - Home and office addresses accept pasted longitude/latitude.
 - Removed the redundant missing-coordinate hint.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 0.59.5
 
@@ -99,7 +106,7 @@ Task Manager mentions use real SiYuan block references. Mankeep shows the backli
 - Aggregates home addresses and current company addresses, grouping contacts by address.
 - Home and company addresses support precise point selection and store six-decimal GCJ-02 coordinates.
 - Reuse an existing home address and share its coordinates; a family only needs to locate once.
-- Organization lists support region filtering. The map supports All / Default area scope, configured in Settings. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts. Organization names on the map open organization details, and home/office addresses accept pasted longitude/latitude.
+- Organizations can sort by name or recently added, in ascending or descending order. The map supports All / Default area scope, configured in Settings. The global map shows all saved coordinates: red for home, blue for company. Click a marker to see the address and contacts. Organization names on the map open organization details, and home/office addresses accept pasted longitude/latitude.
 - Choose **Amap (default), Baidu Maps or Google Maps** in Settings for opening addresses; external links never include contact or organization names.
 - An Amap Web Service Key enables door-level search by community, road or POI.
 
