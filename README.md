@@ -134,3 +134,7 @@
 如果 Mankeep 对你有帮助，欢迎扫码赞赏，感谢支持。
 
 ![赞赏码](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/appreciation.jpg)
+
+## 许可证
+
+本项目以 [MIT License](LICENSE) 开源。

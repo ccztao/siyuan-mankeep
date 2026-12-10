@@ -185,3 +185,7 @@ After reinstalling, if the original workspace was moved or removed, Mankeep redi
 If Mankeep is useful to you, you are welcome to scan the code and buy the developer a coffee. Thank you for your support.
 
 ![Appreciation code](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/appreciation.jpg)
+
+## License
+
+This project is open source under the [MIT License](LICENSE).
