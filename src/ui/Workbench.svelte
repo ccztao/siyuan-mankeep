@@ -1,0 +1,1664 @@
+<script lang="ts">
+    import { onMount, onDestroy } from "svelte";
+    import { openTab, type Plugin } from "siyuan";
+    import { Building2, CalendarDays, Home, Map as MapIcon, Network, Plus, Search, Settings, Users } from "@lucide/svelte";
+    import type {
+        Anniversary, AnniversaryInfo, AnniversaryStore, Contact, ContactDraft, ContactsSettings,
+        InteractionStore, LedgerCategory, LedgerDirection, LedgerEntry, LedgerStore, OrgKind,
+        OrgMembership, OrgMembershipStatus, Organization, OrganizationInput, ToastKind, ToastMessage, WorkbenchView,
+    } from "../types";
+    import type { KernelDoc } from "../api/kernel";
+    import { renameNotebook } from "../api/kernel";
+    import { checkWorkspace, initializeWorkspace, repairWorkspace, type WorkspaceHealth } from "../services/workspace";
+    import { loadSettings, saveSettings, loadInteractions, saveInteractions, loadUiPreferences, saveUiPreferences, type ThemeColor, type MapProvider, type UiLanguage, type ContactCardFields, DEFAULT_CARD_FIELDS } from "../services/data";
+    import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
+    import { addInteraction, newInteractionId, removeInteraction, updateInteraction, interactionsOf, recentContacts, staleContacts } from "../services/interactions";
+    import {
+        addMemberships, createOrganization, isActiveStatus, loadMembershipStore, reconcilePrimaryOrgs,
+        removeMembership, removeMembershipsForPerson, removeMembershipsForOrg, removeOrganization,
+        renameMembershipDepartments, saveMembershipStore, saveOrganizationStore, syncLegacyMemberships, syncOrganizations,
+        updateMembership, updateOrganizationMeta,
+    } from "../services/organizations";
+    import { ensureBackup, readBackup, writeBackup, type BackupPayload } from "../services/backup";
+    import { EMPTY_HOME_GEO, loadHomeGeo, normalizeHomeAddress, saveHomeGeo, withHomeGeo, type HomeGeoStore } from "../services/homeGeo";
+    import { syncAllInteractionDocs, syncInteractionDoc } from "../services/interactionDocs";
+    import { loadBacklinkCounts, type BacklinkDetail } from "../services/backlinks";
+    import { loadContactPhotos, saveContactPhotos, type ContactPhotoStore } from "../services/contactPhotos";
+    import { setLanguage as applyUiLanguage } from "../i18n";
+    import {
+        addAnniversary, anniversariesForPerson, loadAnniversaryStore, nextAnniversary,
+        removeAnniversary, saveAnniversaryStore, updateAnniversary, upcomingAnniversaries,
+    } from "../services/anniversaries";
+    import {
+        addLedgerEntry, ledgerForPerson, loadLedgerStore, removeLedgerEntry, saveLedgerStore,
+        setLedgerSettled, updateLedgerEntry,
+    } from "../services/ledger";
+    import { upcomingBirthdays } from "../domain/birthday";
+    import { contactMatches, contactToDraft, emptyDraft, sortContacts } from "../domain/person";
+    import { contactsToVCard, downloadText } from "../domain/vcard";
+    import { todayString } from "../domain/format";
+    import Wizard from "./Wizard.svelte";
+    import { migrateLegacyData } from "../services/migrate";
+    import HomeView from "./views/HomeView.svelte";
+    import CalendarView from "./views/CalendarView.svelte";
+    import CalendarInteractionForm from "./components/CalendarInteractionForm.svelte";
+    import MapView from "./views/MapView.svelte";
+    import { configureMapKey } from "../services/geocode";
+    import PeopleView from "./views/PeopleView.svelte";
+    import GraphView from "./views/GraphView.svelte";
+    import OrgsView from "./views/OrgsView.svelte";
+    import SettingsView from "./views/SettingsView.svelte";
+    import PersonDetail from "./components/PersonDetail.svelte";
+    import PersonForm from "./components/PersonForm.svelte";
+    import ImportDialog from "./components/ImportDialog.svelte";
+    import OrgForm from "./components/OrgForm.svelte";
+    import OrgDetail from "./components/OrgDetail.svelte";
+    import OrgPicker from "./components/OrgPicker.svelte";
+    import MembershipForm from "./components/MembershipForm.svelte";
+    import OrgSelectDialog from "./components/OrgSelectDialog.svelte";
+    import AnniversaryForm from "./components/AnniversaryForm.svelte";
+    import LedgerForm from "./components/LedgerForm.svelte";
+    import Modal from "./components/Modal.svelte";
+
+    export let plugin: Plugin;
+
+    let booting = true;
+    let fatal = "";
+    let settings: ContactsSettings | null = null;
+    let health: WorkspaceHealth | null = null;
+    let contacts: Contact[] = [];
+    let backlinkCounts: Record<string, number> = {};
+    let photoStore: ContactPhotoStore = {};
+    let store: InteractionStore = { version: 1, events: [] };
+    let anniversaryStore: AnniversaryStore = { version: 1, anniversaries: [] };
+    let ledgerStore: LedgerStore = { version: 1, entries: [] };
+    let homeGeoStore: HomeGeoStore = EMPTY_HOME_GEO;
+    let view: WorkbenchView = "home";
+    let query = "";
+    let homeQuery = "";
+    let graphQuery = "";
+    let orgQuery = "";
+    let mapQuery = "";
+
+    $: searchableView = ["home", "people", "orgs", "graph", "map"].includes(view);
+    $: topSearchValue = view === "home" ? homeQuery : view === "people" ? query : view === "orgs" ? orgQuery : view === "map" ? mapQuery : view === "graph" ? graphQuery : "";
+    $: topSearchPlaceholder = view === "home" ? "搜索联系人…" : view === "people" ? "搜索姓名、电话、邮箱、标签…" : view === "orgs" ? "搜索名称、类型、地址、备注…" : view === "map" ? "搜索姓名、地址、公司…" : "搜索联系人、组织…";
+
+    function setTopSearch(value: string) {
+        if (view === "home") homeQuery = value;
+        else if (view === "people") query = value;
+        else if (view === "orgs") orgQuery = value;
+        else if (view === "map") mapQuery = value;
+        else if (view === "graph") graphQuery = value;
+    }
+    let homeSearchOpen = false;
+    let recentRange: "week" | "month" | "30d" = "30d";
+    let birthdayRange: "week" | "month" | "30d" = "30d";
+    let homeBlurTimer = 0;
+    let backupTimer = 0;
+    let backupBusy = false;
+    let backupChecked = false;
+    let groupFilter = "";
+    let sortMode: "name" | "recent" | "birthday" = "name";
+    let sortDirection: "asc" | "desc" = "asc";
+    let themeColor: ThemeColor = "blue";
+    let mapProvider: MapProvider = "amap";
+    let language: UiLanguage = "zh";
+    let cardFields: ContactCardFields = { ...DEFAULT_CARD_FIELDS };
+    let layout: "cards" | "table" = "cards";
+    let selected: Contact | null = null;
+    let refreshing = false;
+
+    let formOpen = false;
+    let formKey = 0;
+    let editing: Contact | null = null;
+    let formDraft: ContactDraft = emptyDraft();
+    let formDuplicates: KernelDoc[] = [];
+    let formBusy = false;
+    let formError = "";
+    let formDirty = false;
+    let orgFormDirty = false;
+    let pendingClose: "person" | "org" | "calendar" | null = null;
+
+    let importOpen = false;
+    let organizations: Organization[] = [];
+    let orgDetail: Organization | null = null;
+    let orgFormOpen = false;
+    let orgFormKey = 0;
+    let orgEditing: Organization | null = null;
+    let orgFormBusy = false;
+    let orgFormError = "";
+    let orgPickerOpen = false;
+    let orgBusy = false;
+    let memberships: OrgMembership[] = [];
+    let membershipFormOpen = false;
+    let membershipKey = 0;
+    let membershipEditing: OrgMembership | null = null;
+    let membershipContact: Contact | null = null;
+    let membershipOrg: Organization | null = null;
+    let membershipBusy = false;
+    let membershipError = "";
+    let personOrgPickerOpen = false;
+
+    let calendarInteractionOpen = false;
+    let calendarInteractionDate = "";
+    let calendarInteractionKey = 0;
+    let calendarInteractionBusy = false;
+    let calendarInteractionError = "";
+    let calendarInteractionDirty = false;
+    let calendarInteractionPreselect: string[] = [];
+    let calendarInteractionInitialNote = "";
+    let calendarInteractionInitialKind: "meeting" | "call" | "voice" | "video" | "message" | "gift" | "other" = "meeting";
+    let syncingInteractionDocs = false;
+
+    let anniversaryFormOpen = false;
+    let anniversaryKey = 0;
+    let anniversaryEditing: Anniversary | null = null;
+    let anniversaryContact: Contact | null = null;
+    let anniversaryBusy = false;
+    let anniversaryError = "";
+
+    let ledgerFormOpen = false;
+    let ledgerKey = 0;
+    let ledgerEditing: LedgerEntry | null = null;
+    let ledgerContact: Contact | null = null;
+    let ledgerBusy = false;
+    let ledgerError = "";
+    let toasts: ToastMessage[] = [];
+    let toastSeq = 0;
+    let reloadTimer = 0;
+
+    const titles: Record<WorkbenchView, string> = {
+        home: "首页",
+        people: "联系人",
+        graph: "关系图谱",
+        calendar: "日历",
+        map: "地图",
+        orgs: "组织",
+        settings: "设置",
+    };
+
+    $: groups = [...new Set(contacts.map((contact) => contact.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+    $: homeResults = homeQuery.trim() ? contacts.filter((contact) => contactMatches(contact, homeQuery)).slice(0, 6) : [];
+    $: filteredContacts = sortContacts(
+        contacts.filter((contact) => contactMatches(contact, query) && (!groupFilter || contact.group === groupFilter)),
+        sortMode,
+        sortDirection,
+    );
+    $: birthdayCutoffDays = (() => {
+        const now = new Date();
+        if (birthdayRange === "week") {
+            return 6 - ((now.getDay() + 6) % 7);
+        }
+        if (birthdayRange === "30d") return 29;
+        return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+    })();
+    $: birthdays = upcomingBirthdays(contacts, 370).filter((item) => item.days <= birthdayCutoffDays);
+    $: stale = settings ? staleContacts(contacts, store, settings.staleDays) : [];
+    $: recentContactList = recentContacts(contacts, store, recentRange);
+    $: recentCount = recentContactList.length;
+    $: anniversaryInfo = upcomingAnniversaries(anniversaryStore, contacts, 60);
+    $: selectedAnniversaries = selected
+        ? anniversariesForPerson(anniversaryStore, selected.docId)
+            .map((anniversary) => {
+                const next = nextAnniversary(anniversary);
+                return next ? { anniversary, contact: selected as Contact, ...next } : null;
+            })
+            .filter((item): item is AnniversaryInfo => item !== null)
+            .sort((a, b) => a.days - b.days || a.anniversary.title.localeCompare(b.anniversary.title, "zh-Hans-CN"))
+        : [];
+    $: selectedLedger = selected ? ledgerForPerson(ledgerStore, selected.docId) : [];
+    $: selectedInteractions = selected ? interactionsOf(store, selected.docId) : [];
+    $: interactionParticipants = (() => {
+        const result: Record<string, Contact[]> = {};
+        if (!selected) return result;
+        for (const event of selectedInteractions) {
+            if (!event.groupId) continue;
+            const seen = new Set<string>();
+            const others: Contact[] = [];
+            for (const other of store.events) {
+                if (other.groupId !== event.groupId || other.docId === selected.docId) continue;
+                const contact = contacts.find((item) => item.docId === other.docId);
+                if (contact && !seen.has(contact.docId)) {
+                    seen.add(contact.docId);
+                    others.push(contact);
+                }
+            }
+            if (others.length) result[event.id] = others;
+        }
+        return result;
+    })();
+    $: selectedMemberships = selected ? memberships.filter((membership) => membership.personDocId === selected?.docId) : [];
+    $: orgRows = orgDetail
+        ? memberships
+            .filter((membership) => membership.orgId === orgDetail?.id)
+            .map((membership) => ({ membership, contact: contacts.find((contact) => contact.docId === membership.personDocId) }))
+            .filter((row): row is { membership: OrgMembership; contact: Contact } => Boolean(row.contact))
+            .sort((a, b) => (isActiveStatus(a.membership.status) === isActiveStatus(b.membership.status) ? a.contact.name.localeCompare(b.contact.name, "zh-Hans-CN") : isActiveStatus(a.membership.status) ? -1 : 1))
+        : [];
+    $: orgCandidates = orgDetail
+        ? contacts.filter((contact) => !memberships.some((membership) => membership.orgId === orgDetail?.id && membership.personDocId === contact.docId && isActiveStatus(membership.status)))
+        : [];
+
+    onMount(() => {
+        void boot();
+        window.addEventListener("renmai:data-changed", onExternalChange);
+    });
+
+    onDestroy(() => {
+        window.removeEventListener("renmai:data-changed", onExternalChange);
+        window.clearTimeout(reloadTimer);
+        window.clearTimeout(homeBlurTimer);
+    });
+
+    async function boot() {
+        try {
+            await migrateLegacyData(plugin);
+            const prefs = await loadUiPreferences(plugin);
+            layout = prefs.view;
+            sortMode = prefs.sort;
+            sortDirection = prefs.direction;
+            themeColor = prefs.theme;
+            mapProvider = prefs.mapProvider;
+            language = prefs.language;
+            cardFields = prefs.cardFields;
+            const loaded = await loadSettings(plugin);
+            if (!loaded) {
+                booting = false;
+                return;
+            }
+            settings = loaded;
+            configureMapKey(loaded.amapKey);
+            // 新版本可能新增字段；升级后自动补列，避免用户还要手动点修复。
+            let initialHealth = await checkWorkspace(loaded);
+            if (!initialHealth.ok) {
+                if (initialHealth.hostExists && initialHealth.missing.length) {
+                    settings = await repairWorkspace(plugin, loaded);
+                    initialHealth = await checkWorkspace(settings);
+                } else {
+                    // 重装/删除旧工作区、数据库或宿主文档后，设置文件可能仍指向失效 ID。
+                    // 不要卡在空白页：用原笔记本名称重新发现/重建宿主文档和数据库。
+                    try {
+                        settings = await initializeWorkspace(plugin, loaded.notebookName, () => {}, loaded.parentPath ?? "");
+                        initialHealth = await checkWorkspace(settings);
+                    } catch (error) {
+                        // 自动恢复失败时回到初始化向导，而不是停在无法操作的空白页。
+                        settings = null;
+                        booting = false;
+                        notify(error instanceof Error ? `自动恢复失败：${error.message}` : "自动恢复失败，请重新初始化工作区", "error");
+                        return;
+                    }
+                }
+            }
+            health = initialHealth;
+            await refresh();
+        } catch (error) {
+            fatal = error instanceof Error ? error.message : String(error);
+        } finally {
+            booting = false;
+        }
+    }
+
+    function onExternalChange() {
+        if (!settings) return;
+        window.clearTimeout(reloadTimer);
+        window.clearTimeout(homeBlurTimer);
+        reloadTimer = window.setTimeout(() => { void refresh(); }, 250);
+    }
+
+    async function refresh() {
+        if (!settings || refreshing) return;
+        refreshing = true;
+        try {
+            const people = await loadContacts(settings);
+            const [interactionStore, orgList, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
+                loadInteractions(plugin),
+                syncOrganizations(plugin, people),
+                loadAnniversaryStore(plugin),
+                loadLedgerStore(plugin),
+                loadHomeGeo(plugin),
+                loadContactPhotos(plugin),
+            ]);
+            photoStore = photos;
+            const membershipStore = await syncLegacyMemberships(plugin, people, orgList);
+            contacts = withHomeGeo(people, geoData).map((contact) => ({ ...contact, photo: photos[contact.docId] ?? "" }));
+            homeGeoStore = geoData;
+            void loadBacklinkCounts(contacts.map((contact) => contact.docId))
+                .then((counts) => { backlinkCounts = counts; })
+                .catch((error) => console.warn("[mankeep] load backlinks failed", error));
+            store = interactionStore;
+            anniversaryStore = anniversaryData;
+            ledgerStore = ledgerData;
+            organizations = orgList;
+            memberships = membershipStore.memberships;
+            if (selected) {
+                const current = selected;
+                selected = contacts.find((contact) => contact.itemId === current.itemId) ?? null;
+            }
+            if (orgDetail) {
+                const currentOrg = orgDetail;
+                orgDetail = orgList.find((org) => org.id === currentOrg.id) ?? null;
+            }
+            if (!backupChecked) {
+                backupChecked = true;
+                await ensureBackupNow();
+            }
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            refreshing = false;
+        }
+    }
+
+    async function syncAllInteractionDocsNow() {
+        if (!settings || syncingInteractionDocs) return;
+        syncingInteractionDocs = true;
+        try {
+            const count = await syncAllInteractionDocs(plugin, store.events);
+            notify(count ? `已把 ${count} 位联系人的互动记录同步到个人文档` : "没有可同步的互动记录", "success");
+        } finally {
+            syncingInteractionDocs = false;
+        }
+    }
+
+    function backupPayload(): BackupPayload | null {
+        if (!settings) return null;
+        return {
+            version: 1,
+            savedAt: new Date().toISOString(),
+            settings,
+            interactions: store,
+            organizations: { version: 1, organizations },
+            memberships: { version: 1, memberships },
+            anniversaries: anniversaryStore,
+            ledger: ledgerStore,
+            homeGeo: homeGeoStore,
+        };
+    }
+
+    async function ensureBackupNow() {
+        const payload = backupPayload();
+        if (!payload) return;
+        try {
+            await ensureBackup(settings!, payload);
+        } catch {
+            /* 首次镜像失败不阻断使用；手动备份仍可用 */
+        }
+    }
+
+    function scheduleBackup() {
+        if (!settings) return;
+        window.clearTimeout(backupTimer);
+        backupTimer = window.setTimeout(() => { void writeBackupNow(false); }, 900);
+    }
+
+    async function writeBackupNow(showToast: boolean) {
+        if (!settings || backupBusy) return;
+        // 自动备份在私有数据为空时跳过，避免插件数据被卸载/清空后把好备份覆盖成空。
+        if (!showToast && !organizations.length && !memberships.length && !store.events.length) return;
+        backupBusy = true;
+        try {
+            const payload = backupPayload();
+            if (!payload) return;
+            await writeBackup(settings, payload);
+            if (showToast) notify("已备份到「人脉数据备份」文档", "success");
+        } catch (error) {
+            if (showToast) notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            backupBusy = false;
+        }
+    }
+
+    async function restoreFromBackup() {
+        if (!settings || backupBusy) return;
+        if (!window.confirm("从「人脉数据备份」文档恢复互动、组织档案和组织经历？当前这些数据会被覆盖。")) return;
+        backupBusy = true;
+        try {
+            const payload = await readBackup(settings);
+            if (!payload) throw new Error("没有找到「人脉数据备份」文档，或文档内容已损坏");
+            if (payload.settings) {
+                const next: ContactsSettings = {
+                    ...settings,
+                    staleDays: typeof payload.settings.staleDays === "number" ? payload.settings.staleDays : settings.staleDays,
+                    birthdayWindowDays: typeof payload.settings.birthdayWindowDays === "number" ? payload.settings.birthdayWindowDays : settings.birthdayWindowDays,
+                    selfDocId: typeof payload.settings.selfDocId === "string" ? payload.settings.selfDocId : settings.selfDocId,
+                    amapKey: typeof payload.settings.amapKey === "string" ? payload.settings.amapKey : settings.amapKey,
+                };
+                await saveSettings(plugin, next);
+                settings = next;
+                configureMapKey(next.amapKey);
+            }
+            await saveHomeGeo(plugin, payload.homeGeo ?? EMPTY_HOME_GEO);
+            homeGeoStore = payload.homeGeo ?? EMPTY_HOME_GEO;
+            await saveInteractions(plugin, payload.interactions);
+            await saveOrganizationStore(plugin, payload.organizations);
+            await saveMembershipStore(plugin, payload.memberships);
+            await saveAnniversaryStore(plugin, payload.anniversaries);
+            await saveLedgerStore(plugin, payload.ledger);
+            await reconcilePrimaryOrgs(plugin, settings, contacts, payload.memberships.memberships, payload.organizations.organizations, { clearUnlinked: true });
+            await refresh();
+            await syncAllInteractionDocs(plugin, payload.interactions.events);
+            scheduleBackup();
+            notify("已从「人脉数据备份」恢复", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            backupBusy = false;
+        }
+    }
+
+    function notify(text: string, kind: ToastKind = "info") {
+        const id = ++toastSeq;
+        toasts = [...toasts, { id, kind, text }];
+        setTimeout(() => { toasts = toasts.filter((toast) => toast.id !== id); }, 4200);
+    }
+
+    function navigate(next: WorkbenchView) {
+        view = next;
+    }
+
+    function openPerson(contact: Contact) {
+        selected = contact;
+        void syncInteractionDoc(plugin, contact.docId, store.events);
+    }
+
+    function submitHomeSearch() {
+        if (!homeQuery.trim()) return;
+        query = homeQuery.trim();
+        homeQuery = "";
+        homeSearchOpen = false;
+        navigate("people");
+    }
+
+    function openHomeResult(contact: Contact) {
+        homeQuery = "";
+        homeSearchOpen = false;
+        selected = contact;
+        void syncInteractionDoc(plugin, contact.docId, store.events);
+    }
+
+    function startCreate() {
+        editing = null;
+        formDirty = false;
+        formDraft = emptyDraft();
+        formDuplicates = [];
+        formError = "";
+        formKey += 1;
+        formOpen = true;
+    }
+
+    function startEdit(contact: Contact) {
+        editing = contact;
+        formDirty = false;
+        formDraft = contactToDraft(contact);
+        formDuplicates = [];
+        formError = "";
+        formKey += 1;
+        formOpen = true;
+    }
+
+    function openOrg(org: Organization) {
+        orgDetail = org;
+    }
+
+    async function setSelf(contact: Contact | null) {
+        if (!settings) return;
+        try {
+            const next: ContactsSettings = { ...settings, selfDocId: contact?.docId ?? "" };
+            await saveSettings(plugin, next);
+            settings = next;
+            notify(contact ? `已把「${contact.name}」设为本人` : "已取消本人标记", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function startCreateOrg() {
+        orgEditing = null;
+        orgFormDirty = false;
+        orgFormError = "";
+        orgFormKey += 1;
+        orgFormOpen = true;
+    }
+
+    function startEditOrg(org: Organization) {
+        orgEditing = org;
+        orgFormDirty = false;
+        orgFormError = "";
+        orgFormKey += 1;
+        orgFormOpen = true;
+    }
+
+    function requestClosePersonForm() {
+        if (formBusy) return;
+        if (!formDirty) {
+            formOpen = false;
+            return;
+        }
+        pendingClose = "person";
+    }
+
+    function requestCloseOrgForm() {
+        if (orgFormBusy) return;
+        if (!orgFormDirty) {
+            orgFormOpen = false;
+            return;
+        }
+        pendingClose = "org";
+    }
+
+    function discardPendingClose() {
+        if (pendingClose === "person") {
+            formOpen = false;
+            formDirty = false;
+        } else if (pendingClose === "org") {
+            orgFormOpen = false;
+            orgFormDirty = false;
+        } else if (pendingClose === "calendar") {
+            calendarInteractionOpen = false;
+            calendarInteractionDirty = false;
+        }
+        pendingClose = null;
+    }
+
+    function savePendingClose() {
+        const type = pendingClose;
+        pendingClose = null;
+        if (type === "person") document.getElementById("rm-person-form")?.requestSubmit();
+        if (type === "org") document.getElementById("rm-org-form")?.requestSubmit();
+        if (type === "calendar") document.getElementById("rm-calendar-interaction-form")?.requestSubmit();
+    }
+
+    async function saveOrg(patch: OrganizationInput) {
+        if (!settings || orgFormBusy) return;
+        orgFormBusy = true;
+        orgFormError = "";
+        try {
+            if (orgEditing) {
+                const oldName = orgEditing.name;
+                const updated = await updateOrganizationMeta(plugin, orgEditing.id, patch);
+                if (patch.departmentRenames && Object.keys(patch.departmentRenames).length) {
+                    await renameMembershipDepartments(plugin, orgEditing.id, patch.departmentRenames);
+                }
+                if (oldName !== updated.name) {
+                    const nextOrgs = organizations.map((org) => org.id === updated.id ? updated : org);
+                    const memberStore = await loadMembershipStore(plugin);
+                    await reconcilePrimaryOrgs(plugin, settings, contacts, memberStore.memberships, nextOrgs, { clearUnlinked: true });
+                }
+                orgFormOpen = false;
+                await refresh();
+                scheduleBackup();
+                orgDetail = organizations.find((org) => org.id === updated.id) ?? null;
+                notify("组织已更新", "success");
+            } else {
+                const created = await createOrganization(plugin, patch);
+                orgFormOpen = false;
+                await refresh();
+                scheduleBackup();
+                orgDetail = organizations.find((org) => org.id === created.id) ?? null;
+                notify("组织已创建", "success");
+            }
+        } catch (error) {
+            orgFormError = error instanceof Error ? error.message : String(error);
+        } finally {
+            orgFormBusy = false;
+        }
+    }
+
+    async function deleteOrg(org: Organization) {
+        if (!settings || orgBusy) return;
+        if (!window.confirm(`确定删除组织「${org.name}」？成员的组织经历会一起删除，人物文档和联系人不会删除。`)) return;
+        orgBusy = true;
+        try {
+            await removeMembershipsForOrg(plugin, org.id);
+            const memberStore = await loadMembershipStore(plugin);
+            const remainingOrgs = organizations.filter((item) => item.id !== org.id);
+            await reconcilePrimaryOrgs(plugin, settings, contacts, memberStore.memberships, remainingOrgs, { clearUnlinked: true });
+            await removeOrganization(plugin, org.id);
+            orgDetail = null;
+            await refresh();
+            scheduleBackup();
+            notify("组织已删除", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            orgBusy = false;
+        }
+    }
+
+    async function addOrgMembers(docIds: string[]) {
+        if (!settings || !orgDetail || orgBusy) return;
+        orgBusy = true;
+        try {
+            await addMemberships(plugin, docIds.map((docId) => ({
+                orgId: orgDetail!.id,
+                personDocId: docId,
+                startDate: "",
+                status: "current",
+            })));
+            const memberStore = await loadMembershipStore(plugin);
+            await reconcilePrimaryOrgs(plugin, settings, contacts, memberStore.memberships, organizations, { clearUnlinked: true });
+            orgPickerOpen = false;
+            await refresh();
+            scheduleBackup();
+            notify(`已添加 ${docIds.length} 位成员`, "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            orgBusy = false;
+        }
+    }
+
+    async function removeOrgMember(membership: OrgMembership) {
+        if (!settings || !orgDetail || orgBusy) return;
+        const contact = contacts.find((item) => item.docId === membership.personDocId);
+        if (!contact) return;
+        if (!window.confirm(`把「${contact.name}」的这段组织经历移出「${orgDetail.name}」？`)) return;
+        orgBusy = true;
+        try {
+            await removeMembership(plugin, membership.id);
+            const memberStore = await loadMembershipStore(plugin);
+            await reconcilePrimaryOrgs(plugin, settings, contacts, memberStore.memberships, organizations, { clearUnlinked: true });
+            await refresh();
+            scheduleBackup();
+            notify("已移出组织", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        } finally {
+            orgBusy = false;
+        }
+    }
+
+    function openMembershipForm(membership: OrgMembership) {
+        const contact = contacts.find((item) => item.docId === membership.personDocId);
+        const org = organizations.find((item) => item.id === membership.orgId);
+        if (!contact || !org) return;
+        membershipEditing = membership;
+        membershipContact = contact;
+        membershipOrg = org;
+        membershipError = "";
+        membershipKey += 1;
+        membershipFormOpen = true;
+    }
+
+    function startAddExperience(contact: Contact) {
+        membershipContact = contact;
+        membershipEditing = null;
+        membershipOrg = null;
+        membershipError = "";
+        personOrgPickerOpen = true;
+    }
+
+    function chooseExperienceOrg(org: Organization) {
+        personOrgPickerOpen = false;
+        membershipOrg = org;
+        membershipEditing = null;
+        membershipError = "";
+        membershipKey += 1;
+        membershipFormOpen = true;
+    }
+
+    async function saveMembership(patch: { role: string; position: string; startDate: string; endDate: string; status: OrgMembershipStatus }) {
+        if (!settings || !membershipOrg || !membershipContact || membershipBusy) return;
+        membershipBusy = true;
+        membershipError = "";
+        try {
+            if (membershipEditing) {
+                await updateMembership(plugin, membershipEditing.id, patch);
+            } else {
+                await addMemberships(plugin, [{
+                    orgId: membershipOrg.id,
+                    personDocId: membershipContact.docId,
+                    role: patch.role,
+                    position: patch.position,
+                    startDate: patch.startDate,
+                    endDate: patch.endDate,
+                    status: patch.status,
+                }]);
+            }
+            const memberStore = await loadMembershipStore(plugin);
+            await reconcilePrimaryOrgs(plugin, settings, contacts, memberStore.memberships, organizations, { clearUnlinked: true });
+            membershipFormOpen = false;
+            await refresh();
+            scheduleBackup();
+            notify(membershipEditing ? "组织经历已保存" : "已添加组织经历", "success");
+        } catch (error) {
+            membershipError = error instanceof Error ? error.message : String(error);
+        } finally {
+            membershipBusy = false;
+        }
+    }
+
+    function startAddAnniversary(contact: Contact) {
+        anniversaryContact = contact;
+        anniversaryEditing = null;
+        anniversaryError = "";
+        anniversaryKey += 1;
+        anniversaryFormOpen = true;
+    }
+
+    function startEditAnniversary(item: AnniversaryInfo) {
+        anniversaryContact = item.contact;
+        anniversaryEditing = item.anniversary;
+        anniversaryError = "";
+        anniversaryKey += 1;
+        anniversaryFormOpen = true;
+    }
+
+    async function saveAnniversary(patch: { title: string; date: string; note: string }) {
+        if (!settings || !anniversaryContact || anniversaryBusy) return;
+        anniversaryBusy = true;
+        anniversaryError = "";
+        try {
+            if (anniversaryEditing) await updateAnniversary(plugin, anniversaryEditing.id, patch);
+            else await addAnniversary(plugin, { personDocId: anniversaryContact.docId, ...patch });
+            anniversaryFormOpen = false;
+            await refresh();
+            scheduleBackup();
+            notify(anniversaryEditing ? "纪念日已更新" : "已添加纪念日", "success");
+        } catch (error) {
+            anniversaryError = error instanceof Error ? error.message : String(error);
+        } finally {
+            anniversaryBusy = false;
+        }
+    }
+
+    async function deleteAnniversary(item: AnniversaryInfo) {
+        if (!window.confirm(`删除「${item.anniversary.title}」这个纪念日？`)) return;
+        try {
+            await removeAnniversary(plugin, item.anniversary.id);
+            await refresh();
+            scheduleBackup();
+            notify("纪念日已删除", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function startAddLedger(contact: Contact) {
+        ledgerContact = contact;
+        ledgerEditing = null;
+        ledgerError = "";
+        ledgerKey += 1;
+        ledgerFormOpen = true;
+    }
+
+    function startEditLedger(entry: LedgerEntry) {
+        ledgerContact = selected;
+        ledgerEditing = entry;
+        ledgerError = "";
+        ledgerKey += 1;
+        ledgerFormOpen = true;
+    }
+
+    async function saveLedger(patch: {
+        category: LedgerCategory;
+        direction: LedgerDirection;
+        content: string;
+        amount: number;
+        occurredAt: string;
+        dueAt: string;
+        settled: boolean;
+    }) {
+        if (!settings || !ledgerContact || ledgerBusy) return;
+        ledgerBusy = true;
+        ledgerError = "";
+        try {
+            const input = { personDocId: ledgerContact.docId, ...patch };
+            if (ledgerEditing) await updateLedgerEntry(plugin, ledgerEditing.id, input);
+            else await addLedgerEntry(plugin, input);
+            ledgerFormOpen = false;
+            await refresh();
+            scheduleBackup();
+            notify(ledgerEditing ? "账单已更新" : "已记录往来账单", "success");
+        } catch (error) {
+            ledgerError = error instanceof Error ? error.message : String(error);
+        } finally {
+            ledgerBusy = false;
+        }
+    }
+
+    async function deleteLedger(entry: LedgerEntry) {
+        if (!window.confirm("删除这条往来账单？")) return;
+        try {
+            await removeLedgerEntry(plugin, entry.id);
+            await refresh();
+            scheduleBackup();
+            notify("账单已删除", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function toggleLedger(entry: LedgerEntry) {
+        try {
+            await setLedgerSettled(plugin, entry.id, !entry.settled);
+            await refresh();
+            scheduleBackup();
+            notify(entry.settled ? "已恢复为待结清" : "已标记结清", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function checkName(name: string) {
+        if (!settings || !name.trim()) {
+            formDuplicates = [];
+            return;
+        }
+        try {
+            const docs = await previewName(settings, name);
+            formDuplicates = docs.filter((doc) => doc.id !== editing?.docId);
+        } catch {
+            formDuplicates = [];
+        }
+    }
+
+    async function resolveHomeGeo(docIds: string[], point: { lng: number; lat: number }, address: string) {
+        const entries = { ...homeGeoStore.entries };
+        for (const docId of docIds) entries[docId] = { lng: point.lng, lat: point.lat, address };
+        const next: HomeGeoStore = { version: 1, entries };
+        await saveHomeGeo(plugin, next);
+        homeGeoStore = next;
+        await refresh();
+    }
+
+    async function resolveWorkGeo(orgId: string, point: { lng: number; lat: number }, address: string) {
+        const organization = organizations.find((org) => org.id === orgId);
+        if (!organization) return;
+        const patch: OrganizationInput = { ...organization, mapLng: point.lng, mapLat: point.lat, mapAddress: address };
+        await updateOrganizationMeta(plugin, orgId, patch);
+        await refresh();
+    }
+
+    async function saveForm(draft: ContactDraft) {
+        if (!settings || formBusy) return;
+        formBusy = true;
+        formError = "";
+        try {
+            const saved = editing ? await updateContact(settings, editing, draft) : await createContact(settings, draft);
+            const nextPhotos = { ...photoStore };
+            if (draft.photo) nextPhotos[saved.docId] = draft.photo;
+            else delete nextPhotos[saved.docId];
+            await saveContactPhotos(plugin, nextPhotos);
+            photoStore = nextPhotos;
+            const address = draft.address.trim();
+            const hasGeo = address && draft.homeMapAddress === address
+                && typeof draft.homeLng === "number" && Number.isFinite(draft.homeLng)
+                && typeof draft.homeLat === "number" && Number.isFinite(draft.homeLat);
+            const entries = { ...homeGeoStore.entries };
+            if (hasGeo) {
+                const geo = { lng: draft.homeLng as number, lat: draft.homeLat as number, address };
+                const target = normalizeHomeAddress(address);
+                // 同一家庭住址共用一份坐标，多个联系人不需要重复选点。
+                for (const contact of contacts) {
+                    if (normalizeHomeAddress(contact.address) === target) entries[contact.docId] = geo;
+                }
+                entries[saved.docId] = geo;
+            } else {
+                delete entries[saved.docId];
+            }
+            const nextGeo: HomeGeoStore = { version: 1, entries };
+            await saveHomeGeo(plugin, nextGeo);
+            homeGeoStore = nextGeo;
+            formOpen = false;
+            await refresh();
+            selected = saved;
+            notify(editing ? "资料已保存" : "联系人已创建", "success");
+        } catch (error) {
+            formError = error instanceof Error ? error.message : String(error);
+        } finally {
+            formBusy = false;
+        }
+    }
+
+    async function removePerson(contact: Contact, deleteDocument: boolean) {
+        if (!settings) return;
+        const message = deleteDocument
+            ? `确定删除「${contact.name}」并同时删除人物文档？此操作不可恢复。`
+            : `确定从人脉移除「${contact.name}」？人物文档会保留。`;
+        if (!window.confirm(message)) return;
+        try {
+            await deleteContact(settings, contact, deleteDocument);
+            await removeMembershipsForPerson(plugin, contact.docId);
+            if (photoStore[contact.docId]) {
+                const nextPhotos = { ...photoStore };
+                delete nextPhotos[contact.docId];
+                await saveContactPhotos(plugin, nextPhotos);
+                photoStore = nextPhotos;
+            }
+            if (homeGeoStore.entries[contact.docId]) {
+                const entries = { ...homeGeoStore.entries };
+                delete entries[contact.docId];
+                const nextGeo: HomeGeoStore = { version: 1, entries };
+                await saveHomeGeo(plugin, nextGeo);
+                homeGeoStore = nextGeo;
+            }
+            if (settings.selfDocId === contact.docId) {
+                const next: ContactsSettings = { ...settings, selfDocId: "" };
+                await saveSettings(plugin, next);
+                settings = next;
+            }
+            const remaining: InteractionStore = { version: 1, events: store.events.filter((event) => event.docId !== contact.docId) };
+            await saveInteractions(plugin, remaining);
+            store = remaining;
+            if (selected?.itemId === contact.itemId) selected = null;
+            await refresh();
+            scheduleBackup();
+            notify(deleteDocument ? "联系人和文档已删除" : "已从人脉移除", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function openCalendarInteraction(date: string) {
+        calendarInteractionDate = date;
+        calendarInteractionPreselect = [];
+        calendarInteractionInitialNote = "";
+        calendarInteractionInitialKind = "meeting";
+        calendarInteractionError = "";
+        calendarInteractionDirty = false;
+        calendarInteractionKey += 1;
+        calendarInteractionOpen = true;
+    }
+
+    function interactionNoteWithoutMentions(text: string, contactName: string): string {
+        let value = text || "";
+        // 反链内容可能包含 @联系人 或块引用；互动已经绑定联系人，备注里无需重复。
+        value = value.replace(/\[@[^\]]*\]\([^)]*\)/g, "");
+        value = value.replace(/\(\([^)]*\)\)/g, "");
+        if (contactName) {
+            const escaped = contactName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            value = value.replace(new RegExp(`@\\s*${escaped}`, "g"), "");
+        }
+        value = value.replace(/@[\w\u4e00-\u9fa5·-]+/g, "");
+        value = value.replace(/\s{2,}/g, " ").trim();
+        return value;
+    }
+
+    function openBacklinkInteraction(contact: Contact, detail: BacklinkDetail) {
+        calendarInteractionDate = todayString();
+        calendarInteractionPreselect = [contact.docId];
+        calendarInteractionInitialNote = interactionNoteWithoutMentions(detail.sourceText, contact.name) || `来源：${detail.sourceTitle}`;
+        calendarInteractionInitialKind = "other";
+        calendarInteractionError = "";
+        calendarInteractionDirty = false;
+        calendarInteractionKey += 1;
+        calendarInteractionOpen = true;
+    }
+
+    function requestCloseCalendarInteraction() {
+        if (calendarInteractionBusy) return;
+        if (!calendarInteractionDirty) {
+            calendarInteractionOpen = false;
+            return;
+        }
+        pendingClose = "calendar";
+    }
+
+    async function saveCalendarInteraction(payload: { date: string; kind: Parameters<typeof addInteraction>[3]; note: string; location: string; docIds: string[] }) {
+        if (calendarInteractionBusy) return;
+        calendarInteractionBusy = true;
+        calendarInteractionError = "";
+        try {
+            const groupId = payload.docIds.length > 1 ? newInteractionId() : "";
+            for (const docId of payload.docIds) {
+                await addInteraction(plugin, docId, payload.date, payload.kind, payload.note, payload.location, groupId);
+            }
+            store = await loadInteractions(plugin);
+            for (const docId of payload.docIds) await syncInteractionDoc(plugin, docId, store.events);
+            scheduleBackup();
+            calendarInteractionOpen = false;
+            calendarInteractionDirty = false;
+            notify(`已为 ${payload.docIds.length} 位联系人记录互动`, "success");
+        } catch (error) {
+            calendarInteractionError = error instanceof Error ? error.message : String(error);
+        } finally {
+            calendarInteractionBusy = false;
+        }
+    }
+
+    async function recordInteraction(date: string, kind: Parameters<typeof addInteraction>[3], note: string, location: string) {
+        if (!selected) return;
+        try {
+            await addInteraction(plugin, selected.docId, date, kind, note, location);
+            store = await loadInteractions(plugin);
+            await syncInteractionDoc(plugin, selected.docId, store.events);
+            scheduleBackup();
+            notify("互动已记录", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function editInteraction(id: string, date: string, kind: Parameters<typeof addInteraction>[3], note: string, location: string) {
+        try {
+            const event = store.events.find((item) => item.id === id);
+            await updateInteraction(plugin, id, date, kind, note, location);
+            store = await loadInteractions(plugin);
+            if (event) await syncInteractionDoc(plugin, event.docId, store.events);
+            scheduleBackup();
+            notify("互动已更新", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function deleteCalendarInteractions(ids: string[]) {
+        if (!ids.length) return;
+        const message = ids.length > 1 ? `删除这组共 ${ids.length} 条互动记录？` : "删除这条互动记录？";
+        if (!window.confirm(message)) return;
+        try {
+            const docIds = [...new Set(store.events.filter((event) => ids.includes(event.id)).map((event) => event.docId))];
+            for (const id of ids) await removeInteraction(plugin, id);
+            store = await loadInteractions(plugin);
+            for (const docId of docIds) await syncInteractionDoc(plugin, docId, store.events);
+            scheduleBackup();
+            notify(ids.length > 1 ? "这组互动记录已删除" : "互动记录已删除", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function deleteInteraction(id: string) {
+        if (!window.confirm("删除这条互动记录？")) return;
+        try {
+            const event = store.events.find((item) => item.id === id);
+            await removeInteraction(plugin, id);
+            store = await loadInteractions(plugin);
+            if (event) await syncInteractionDoc(plugin, event.docId, store.events);
+            scheduleBackup();
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function openDocById(docId: string) {
+        try {
+            openTab({ app: plugin.app, doc: { id: docId } });
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function openDocument(contact: Contact) {
+        openDocById(contact.docId);
+    }
+
+    function savePreferences() {
+        void saveUiPreferences(plugin, { view: layout, sort: sortMode, direction: sortDirection, theme: themeColor, mapProvider, language, cardFields });
+    }
+
+    function setLayout(next: "cards" | "table") {
+        layout = next;
+        savePreferences();
+    }
+
+    function setSort(next: "name" | "recent" | "birthday") {
+        sortMode = next;
+        sortDirection = next === "recent" ? "desc" : "asc";
+        savePreferences();
+    }
+
+    function setSortDirection(next: "asc" | "desc") {
+        sortDirection = next;
+        savePreferences();
+    }
+
+    function setThemeColor(next: ThemeColor) {
+        themeColor = next;
+        savePreferences();
+    }
+
+    function setMapProvider(next: MapProvider) {
+        mapProvider = next;
+        savePreferences();
+    }
+
+    function setCardFields(next: ContactCardFields) {
+        cardFields = next;
+        savePreferences();
+    }
+
+    function setLanguage(next: UiLanguage) {
+        language = next;
+        savePreferences();
+    }
+
+    $: applyUiLanguage(language);
+
+    async function saveMapDefaultRegion(value: string) {
+        if (!settings) return;
+        try {
+            const next: ContactsSettings = { ...settings, mapDefaultRegion: value.trim() };
+            await saveSettings(plugin, next);
+            settings = next;
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function saveAmapKey(value: string) {
+        if (!settings) return;
+        try {
+            const next: ContactsSettings = { ...settings, amapKey: value.trim() };
+            await saveSettings(plugin, next);
+            settings = next;
+            configureMapKey(next.amapKey);
+            notify(next.amapKey ? "已保存高德 Key，地址查找会优先使用高德地理编码" : "已清除高德 Key", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function renameWorkspaceNotebook(name: string): Promise<boolean> {
+        if (!settings) return false;
+        const nextName = name.trim();
+        if (!nextName) {
+            notify("笔记本名称不能为空", "error");
+            return false;
+        }
+        if (nextName === settings.notebookName) return true;
+        try {
+            await renameNotebook(settings.notebookId, nextName);
+            const nextSettings = { ...settings, notebookName: nextName };
+            await saveSettings(plugin, nextSettings);
+            settings = nextSettings;
+            notify(`笔记本已重命名为「${nextName}」`, "success");
+            return true;
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+            return false;
+        }
+    }
+
+    async function saveReminderSettings(patch: { staleDays: number; birthdayWindowDays: number }) {
+        if (!settings) return;
+        try {
+            const next: ContactsSettings = { ...settings, ...patch };
+            await saveSettings(plugin, next);
+            settings = next;
+            notify("设置已保存", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function repair() {
+        if (!settings) return;
+        try {
+            settings = await repairWorkspace(plugin, settings);
+            health = await checkWorkspace(settings);
+            await refresh();
+            notify(health?.ok ? "体检完成，字段正常" : `体检完成：${health?.message ?? ""}`, health?.ok ? "success" : "info");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    async function reinitialize() {
+        if (!settings) return;
+        if (!window.confirm("重新扫描会按当前笔记本复用已有文档和数据库，不会删除内容。继续？")) return;
+        try {
+            const current = settings;
+            const initialized = await initializeWorkspace(plugin, current.notebookName);
+            // 重新扫描只重建锚点/字段，保留用户自己的提醒节奏与本人标记。
+            settings = {
+                ...initialized,
+                selfDocId: current.selfDocId,
+                staleDays: current.staleDays,
+                birthdayWindowDays: current.birthdayWindowDays,
+                amapKey: current.amapKey,
+            };
+            configureMapKey(settings.amapKey);
+            await saveSettings(plugin, settings);
+            health = await checkWorkspace(settings);
+            await refresh();
+            notify("工作区已重新扫描", "success");
+        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    }
+
+    function exportVCard() {
+        if (!contacts.length) {
+            notify("还没有联系人可以导出", "info");
+            return;
+        }
+        downloadText(`人脉-${todayString()}.vcf`, contactsToVCard(contacts), "text/vcard;charset=utf-8");
+    }
+
+    function exportJson() {
+        if (!settings) return;
+        const payload = {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            settings,
+            contacts,
+            organizations,
+            memberships,
+            interactions: store.events,
+            anniversaries: anniversaryStore.anniversaries,
+            ledger: ledgerStore.entries,
+        };
+        downloadText(`人脉备份-${todayString()}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+    }
+
+    async function wizardDone(next: ContactsSettings) {
+        settings = next;
+        booting = false;
+        await refresh();
+        health = await checkWorkspace(next);
+        notify("Mankeep 工作区已就绪", "success");
+    }
+</script>
+
+<div class="rm-theme-root" data-theme-color={themeColor}>
+{#if booting}
+    <div class="rm-empty" style="height:100%;border:0;border-radius:0">
+        <div class="rm-empty-mark"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+        <strong>正在打开 Mankeep…</strong>
+        <p>读取工作区设置与联系人数据库</p>
+    </div>
+{:else if !settings}
+    <Wizard {plugin} onDone={wizardDone} />
+{:else}
+    <div class="rm-shell">
+        <aside class="rm-sidebar">
+            <div class="rm-brand">
+                <div class="rm-brand-mark"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div>
+                    <div class="rm-brand-name">Mankeep</div>
+                    <div class="rm-brand-sub">人脉管理</div>
+                </div>
+            </div>
+            <nav class="rm-nav" aria-label="主导航">
+                <button class="rm-nav-item {view === 'home' ? 'active' : ''}" type="button" on:click={() => navigate("home")}>
+                    <span class="rm-nav-icon"><Home size={18} strokeWidth={1.8} /></span>
+                    首页
+                </button>
+                <button class="rm-nav-item {view === 'calendar' ? 'active' : ''}" type="button" on:click={() => navigate("calendar")}>
+                    <span class="rm-nav-icon"><CalendarDays size={18} strokeWidth={1.8} /></span>
+                    日历
+                </button>
+                <button class="rm-nav-item {view === 'people' ? 'active' : ''}" type="button" on:click={() => navigate("people")}>
+                    <span class="rm-nav-icon"><Users size={18} strokeWidth={1.8} /></span>
+                    联系人
+                </button>
+                <button class="rm-nav-item {view === 'orgs' ? 'active' : ''}" type="button" on:click={() => navigate("orgs")}>
+                    <span class="rm-nav-icon"><Building2 size={18} strokeWidth={1.8} /></span>
+                    组织
+                </button>
+                <button class="rm-nav-item {view === 'graph' ? 'active' : ''}" type="button" on:click={() => navigate("graph")}>
+                    <span class="rm-nav-icon"><Network size={18} strokeWidth={1.8} /></span>
+                    图谱
+                </button>
+                <button class="rm-nav-item {view === 'map' ? 'active' : ''}" type="button" on:click={() => navigate("map")}>
+                    <span class="rm-nav-icon"><MapIcon size={18} strokeWidth={1.8} /></span>
+                    地图
+                </button>
+                <button class="rm-nav-item {view === 'settings' ? 'active' : ''}" type="button" on:click={() => navigate("settings")}>
+                    <span class="rm-nav-icon"><Settings size={18} strokeWidth={1.8} /></span>
+                    设置
+                </button>
+            </nav>
+            <div class="rm-sidebar-footer">
+                <span>v1.0.0 · 本地优先</span>
+                <span>{contacts.length} 位联系人</span>
+            </div>
+        </aside>
+
+        <main class="rm-main">
+            <header class="rm-topbar">
+                <div class="rm-topbar-inner">
+                <h1 class="rm-page-title">{titles[view]}</h1>
+                {#if searchableView}
+                    <div class="rm-topbar-search">
+                        <div class="rm-search">
+                            <span class="rm-search-icon"><Search size={15} strokeWidth={1.8} /></span>
+                            <input
+                                class="rm-input"
+                                value={topSearchValue}
+                                placeholder={topSearchPlaceholder}
+                                aria-label={topSearchPlaceholder}
+                                on:input={(event) => setTopSearch(event.currentTarget.value)}
+                                on:focus={() => { if (view === "home") homeSearchOpen = true; }}
+                                on:blur={() => { if (view === "home") homeBlurTimer = window.setTimeout(() => (homeSearchOpen = false), 160); }}
+                                on:keydown={(event) => { if (event.key === "Enter" && view === "home") submitHomeSearch(); if (event.key === "Escape") { setTopSearch(""); homeSearchOpen = false; } }}
+                            />
+                            {#if topSearchValue}
+                                <button class="rm-search-clear" type="button" aria-label="清空搜索" title="清空搜索" on:click={() => { setTopSearch(""); homeSearchOpen = false; }}>
+                                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                </button>
+                            {/if}
+                        </div>
+                        {#if view === "home" && homeSearchOpen && homeQuery.trim()}
+                            <div class="rm-search-pop">
+                                {#if homeResults.length}
+                                    {#each homeResults as person (person.itemId)}
+                                        <button class="rm-search-result" type="button" on:mousedown|preventDefault={() => openHomeResult(person)}>
+                                            <span class="rm-search-result-name">{person.name}</span>
+                                            <span class="rm-search-result-sub">{[person.org, person.phone, person.group].filter(Boolean).join(" · ") || "未填写联系方式"}</span>
+                                        </button>
+                                    {/each}
+                                    <button class="rm-search-all" type="button" on:mousedown|preventDefault={submitHomeSearch}>
+                                        查看全部结果 →
+                                    </button>
+                                {:else}
+                                    <div class="rm-search-empty">没有匹配的联系人</div>
+                                {/if}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
+                <div class="rm-topbar-spacer"></div>
+                {#if view === "orgs"}
+                    <button class="rm-btn rm-btn-primary" type="button" on:click={startCreateOrg}>
+                        <Plus size={15} strokeWidth={2} />
+                        新建组织
+                    </button>
+                {:else}
+                    <button class="rm-btn rm-btn-primary" type="button" on:click={startCreate}>
+                        <Plus size={15} strokeWidth={2} />
+                        新建联系人
+                    </button>
+                {/if}
+                </div>
+            </header>
+
+            <div class="rm-content">
+                {#if fatal}<div class="rm-error">{fatal}</div>{/if}
+                {#if health && !health.ok && view !== "settings"}
+                    <div class="rm-warning" style="display:flex;align-items:center;gap:10px">
+                        <span style="flex:1">工作区需要处理：{health.message}。已有文档和数据库不会删除。</span>
+                        <button class="rm-btn rm-btn-sm" type="button" on:click={repair}>立即修复</button>
+                    </div>
+                {/if}
+                {#if view === "home"}
+                    <HomeView {contacts} {birthdays} {stale} anniversaries={anniversaryInfo} {birthdayRange} onBirthdayRangeChange={(value) => (birthdayRange = value)} {recentContactList} {recentCount} {recentRange} onRecentRangeChange={(value) => (recentRange = value)} onOpen={openPerson} onNavigate={() => navigate("people")} />
+                {:else if view === "calendar"}
+                    <CalendarView {contacts} anniversaries={anniversaryStore} interactions={store} onOpenContact={openPerson} onAddInteraction={openCalendarInteraction} onDeleteInteractions={deleteCalendarInteractions} />
+                {:else if view === "people"}
+                    <PeopleView
+                        contacts={filteredContacts}
+                        interactions={store}
+                        total={contacts.length}
+                        {query}
+                        group={groupFilter}
+                        {groups}
+                        {layout}
+                        {sortMode}
+                        {backlinkCounts}
+                        {cardFields}
+                        {sortDirection}
+                        selectedItemId={selected?.itemId ?? ""}
+                        onQueryChange={(value) => (query = value)}
+                        onGroupChange={(value) => (groupFilter = value)}
+                        onSortChange={setSort}
+                        onSortDirectionChange={setSortDirection}
+                        onLayoutChange={setLayout}
+                        selfDocId={settings.selfDocId}
+                        onOpen={openPerson}
+                        onOpenDoc={openDocById}
+                        onBacklinkInteraction={openBacklinkInteraction}
+                        onAdd={startCreate}
+                        onEdit={startEdit}
+                        onDelete={(contact) => removePerson(contact, false)}
+                    />
+                {:else if view === "graph"}
+                    <GraphView {contacts} {organizations} {memberships} selfDocId={settings.selfDocId} searchQuery={graphQuery} onOpenPerson={openPerson} onOpenOrg={openOrg} />
+                {:else if view === "map"}
+                    <MapView {contacts} {organizations} {memberships} {mapProvider} mapDefaultRegion={settings.mapDefaultRegion} bind:query={mapQuery} onOpenContact={openPerson} onOpenOrg={(orgId) => { const org = organizations.find((item) => item.id === orgId); if (org) openOrg(org); }} onResolveHomeGeo={resolveHomeGeo} onResolveWorkGeo={resolveWorkGeo} />
+                {:else if view === "orgs"}
+                    <OrgsView {organizations} {contacts} {memberships} {mapProvider} bind:query={orgQuery} onOpenOrg={openOrg} onCreate={startCreateOrg} />
+                {:else}
+                    <SettingsView
+                        {settings}
+                        {health}
+                        {contacts}
+                        selfDocId={settings.selfDocId}
+                        onSelfChange={setSelf}
+                        onSave={saveReminderSettings}
+                        onRepair={repair}
+                        onReinitialize={reinitialize}
+                        onBackup={() => writeBackupNow(true)}
+                        onRestore={restoreFromBackup}
+                        backupBusy={backupBusy}
+                        syncingInteractionDocs={syncingInteractionDocs}
+                        onSyncInteractionDocs={syncAllInteractionDocsNow}
+                        onExportVCard={exportVCard}
+                        onExportJson={exportJson}
+                        onImport={() => (importOpen = true)}
+                        onOpenHost={() => openDocById(settings.hostDocId)}
+                        onRenameNotebook={renameWorkspaceNotebook}
+                        {themeColor}
+                        onThemeChange={setThemeColor}
+                        {mapProvider}
+                        onMapProviderChange={setMapProvider}
+                        {language}
+                        onLanguageChange={setLanguage}
+                        {cardFields}
+                        onCardFieldsChange={setCardFields}
+                        amapKey={settings.amapKey}
+                        onAmapKeyChange={saveAmapKey}
+                        mapDefaultRegion={settings.mapDefaultRegion}
+                        onMapDefaultRegionChange={saveMapDefaultRegion}
+                    />
+                {/if}
+            </div>
+        </main>
+    </div>
+
+    {#if calendarInteractionOpen}
+        <Modal title="新建互动记录" showFooter={false} onClose={requestCloseCalendarInteraction}>
+            <button slot="headerActions" class="rm-btn rm-btn-primary rm-btn-sm" type="submit" form="rm-calendar-interaction-form" disabled={calendarInteractionBusy}>
+                {calendarInteractionBusy ? "保存中…" : "保存互动"}
+            </button>
+            {#key calendarInteractionKey}
+                <CalendarInteractionForm
+                    {contacts}
+                    date={calendarInteractionDate}
+                    preselectedDocIds={calendarInteractionPreselect}
+                    initialNote={calendarInteractionInitialNote}
+                    initialKind={calendarInteractionInitialKind}
+                    busy={calendarInteractionBusy}
+                    error={calendarInteractionError}
+                    onSave={saveCalendarInteraction}
+                    onDirtyChange={(dirty) => (calendarInteractionDirty = dirty)}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if selected}
+        {#key selected.itemId}
+            <PersonDetail
+                contact={selected}
+                {contacts}
+                {organizations}
+                memberships={selectedMemberships}
+                interactions={selectedInteractions}
+                interactionParticipants={interactionParticipants}
+                isSelf={selected.docId === settings.selfDocId}
+                onClose={() => (selected = null)}
+                onEdit={startEdit}
+                onDelete={removePerson}
+                onOpenDoc={openDocument}
+                onAddInteraction={recordInteraction}
+                onEditInteraction={editInteraction}
+                onRemoveInteraction={deleteInteraction}
+                onOpenRelated={openPerson}
+                onOpenOrg={openOrg}
+                onAddExperience={() => startAddExperience(selected)}
+                anniversaries={selectedAnniversaries}
+                ledger={selectedLedger}
+                onAddAnniversary={() => startAddAnniversary(selected)}
+                onEditAnniversary={startEditAnniversary}
+                onDeleteAnniversary={deleteAnniversary}
+                onAddLedger={() => startAddLedger(selected)}
+                onEditLedger={startEditLedger}
+                onDeleteLedger={deleteLedger}
+                onToggleLedger={toggleLedger}
+            />
+        {/key}
+    {/if}
+
+    {#if formOpen}
+        <Modal title={editing ? "编辑联系人" : "新建联系人"} showFooter={false} onClose={requestClosePersonForm}>
+            <button slot="headerActions" class="rm-btn rm-btn-primary rm-btn-sm" type="submit" form="rm-person-form" disabled={formBusy}>
+                {formBusy ? "保存中…" : editing ? "保存修改" : "创建联系人"}
+            </button>
+            {#key formKey}
+                <PersonForm
+                    draft={formDraft}
+                    editing={Boolean(editing)}
+                    {contacts}
+                    duplicates={formDuplicates}
+                    excludeItemId={editing?.itemId ?? ""}
+                    busy={formBusy}
+                    serverError={formError}
+                    onSave={saveForm}
+                    onCancel={requestClosePersonForm}
+                    onDirtyChange={(dirty) => (formDirty = dirty)}
+                    onCheckName={checkName}
+                    {mapProvider}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if orgFormOpen}
+        <Modal title={orgEditing ? "编辑组织" : "新建组织"} showFooter={false} onClose={requestCloseOrgForm}>
+            <button slot="headerActions" class="rm-btn rm-btn-primary rm-btn-sm" type="submit" form="rm-org-form" disabled={orgFormBusy}>
+                {orgFormBusy ? "保存中…" : orgEditing ? "保存组织" : "创建组织"}
+            </button>
+            {#key orgFormKey}
+                <OrgForm
+                    organization={orgEditing}
+                    busy={orgFormBusy}
+                    error={orgFormError}
+                    onSave={saveOrg}
+                    onCancel={requestCloseOrgForm}
+                    onDirtyChange={(dirty) => (orgFormDirty = dirty)}
+                    {mapProvider}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if orgDetail}
+        <OrgDetail
+            organization={orgDetail}
+            members={orgRows}
+            busy={orgBusy}
+            onClose={() => (orgDetail = null)}
+            onEdit={startEditOrg}
+            onDelete={deleteOrg}
+            onEditMembership={openMembershipForm}
+            onRemoveMember={removeOrgMember}
+            onAddMembers={() => (orgPickerOpen = true)}
+            {mapProvider}
+        />
+    {/if}
+
+    {#if orgPickerOpen && orgDetail}
+        <OrgPicker
+            organization={orgDetail}
+            candidates={orgCandidates}
+            busy={orgBusy}
+            onAdd={addOrgMembers}
+            onClose={() => (orgPickerOpen = false)}
+        />
+    {/if}
+
+    {#if personOrgPickerOpen && membershipContact}
+        <OrgSelectDialog
+            {organizations}
+            onSelect={chooseExperienceOrg}
+            onClose={() => (personOrgPickerOpen = false)}
+        />
+    {/if}
+
+    {#if membershipFormOpen && membershipOrg && membershipContact}
+        <Modal title={membershipEditing ? "编辑组织经历" : "添加组织经历"} showFooter={false} onClose={() => { if (!membershipBusy) membershipFormOpen = false; }}>
+            {#key membershipKey}
+                <MembershipForm
+                    organization={membershipOrg}
+                    contact={membershipContact}
+                    membership={membershipEditing}
+                    busy={membershipBusy}
+                    error={membershipError}
+                    onSave={saveMembership}
+                    onCancel={() => { if (!membershipBusy) membershipFormOpen = false; }}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if anniversaryFormOpen && anniversaryContact}
+        <Modal title={anniversaryEditing ? "编辑纪念日" : "添加纪念日"} showFooter={false} onClose={() => { if (!anniversaryBusy) anniversaryFormOpen = false; }}>
+            <button slot="headerActions" class="rm-btn rm-btn-primary rm-btn-sm" type="submit" form="rm-anniversary-form" disabled={anniversaryBusy}>
+                {anniversaryBusy ? "保存中…" : anniversaryEditing ? "保存纪念日" : "添加纪念日"}
+            </button>
+            {#key anniversaryKey}
+                <AnniversaryForm
+                    contact={anniversaryContact}
+                    anniversary={anniversaryEditing}
+                    busy={anniversaryBusy}
+                    error={anniversaryError}
+                    onSave={saveAnniversary}
+                    onCancel={() => { if (!anniversaryBusy) anniversaryFormOpen = false; }}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if ledgerFormOpen && ledgerContact}
+        <Modal title={ledgerEditing ? "编辑往来账单" : "记一笔往来"} showFooter={false} onClose={() => { if (!ledgerBusy) ledgerFormOpen = false; }}>
+            <button slot="headerActions" class="rm-btn rm-btn-primary rm-btn-sm" type="submit" form="rm-ledger-form" disabled={ledgerBusy}>
+                {ledgerBusy ? "保存中…" : ledgerEditing ? "保存账单" : "记一笔"}
+            </button>
+            {#key ledgerKey}
+                <LedgerForm
+                    contact={ledgerContact}
+                    entry={ledgerEditing}
+                    busy={ledgerBusy}
+                    error={ledgerError}
+                    onSave={saveLedger}
+                    onCancel={() => { if (!ledgerBusy) ledgerFormOpen = false; }}
+                />
+            {/key}
+        </Modal>
+    {/if}
+
+    {#if importOpen && settings}
+        <ImportDialog
+            {plugin}
+            {settings}
+            {contacts}
+            onClose={() => (importOpen = false)}
+            onDone={() => { void refresh(); }}
+        />
+    {/if}
+
+    {#if pendingClose}
+        <Modal title="有未保存的修改" showFooter={false} onClose={() => (pendingClose = null)}>
+            <p class="rm-hint" style="margin:0 0 14px">
+                {pendingClose === "person" ? "联系人资料" : pendingClose === "org" ? "组织资料" : "互动记录"}还没有保存，要保存后再退出吗？
+            </p>
+            <div class="rm-unsaved-actions">
+                <button class="rm-btn rm-btn-primary" type="button" on:click={savePendingClose}>保存并退出</button>
+                <button class="rm-btn rm-btn-danger" type="button" on:click={discardPendingClose}>放弃修改</button>
+                <button class="rm-btn" type="button" on:click={() => (pendingClose = null)}>继续编辑</button>
+            </div>
+        </Modal>
+    {/if}
+
+{/if}
+
+<div class="rm-toasts">
+    {#each toasts as toast (toast.id)}
+        <div class="rm-toast {toast.kind}">{toast.text}</div>
+    {/each}
+</div>
+</div>

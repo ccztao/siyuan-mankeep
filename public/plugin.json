@@ -1,0 +1,43 @@
+{
+  "name": "siyuan-mankeep",
+  "author": "ccztao",
+  "url": "https://github.com/ccztao/siyuan-mankeep",
+  "version": "1.0.0",
+  "minAppVersion": "3.8.5",
+  "backends": [
+    "all"
+  ],
+  "frontends": [
+    "desktop",
+    "mobile",
+    "browser-desktop",
+    "browser-mobile",
+    "desktop-window"
+  ],
+  "displayName": {
+    "default": "Mankeep人脉",
+    "zh_CN": "Mankeep人脉",
+    "en_US": "Mankeep Contacts"
+  },
+  "description": {
+    "default": "Mankeep — relationships, dated organization history, birthdays and notes in SiYuan: one person, one document, backed by a native database.",
+    "zh_CN": "Mankeep：在思源笔记里管理联系人、关系、组织经历、生日与备注；一人一文档，原生数据库作主干。",
+    "en_US": "Mankeep Contacts — manage contacts, relationships, dated organization history, birthdays, interactions and ledgers in SiYuan: one person, one document, backed by a native database."
+  },
+  "readme": {
+    "default": "README.md",
+    "zh_CN": "README.md",
+    "en_US": "README.en.md"
+  },
+  "icon": "icon.png",
+  "preview": "preview.jpg",
+  "keywords": [
+    "Mankeep",
+    "人脉",
+    "联系人",
+    "通讯录",
+    "CRM",
+    "生日",
+    "关系"
+  ]
+}

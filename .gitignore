@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dev/
+release/
+package.zip
+.pnpm-store/
+*.log
+.DS_Store
