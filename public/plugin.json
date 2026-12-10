@@ -2,7 +2,7 @@
   "name": "siyuan-mankeep",
   "author": "ccztao",
   "url": "https://github.com/ccztao/siyuan-mankeep",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "3.8.5",
   "backends": [
     "all"

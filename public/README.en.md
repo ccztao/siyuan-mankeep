@@ -16,14 +16,23 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 1.0.1
+
+- Fixed the startup status text not being rendered.
+- Startup now shows host-document lookup, workspace initialization, database and field preparation.
+- If the old host document or old data is not found within 10 seconds, a new workspace is created.
+- Initialization then proceeds at the computer's own speed without a fixed 10-second cutoff.
+- Normal opens check the old workspace silently; status is shown only when the check is slow or fails.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.0
 
 - First open-source release under the MIT License.
 - Source, README, screenshots and releases now live in `ccztao/siyuan-mankeep`.
 - Organization sorting, map scope, search and dropdown behavior remain stable.
-
-<details>
-<summary>View previous versions</summary>
+- Fixed a startup hang after uninstalling and deleting the notebook, then reinstalling; startup now shows host-document lookup and initialization progress.
 
 ### 0.59.7
 

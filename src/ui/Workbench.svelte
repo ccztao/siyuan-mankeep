@@ -9,7 +9,7 @@
     } from "../types";
     import type { KernelDoc } from "../api/kernel";
     import { renameNotebook } from "../api/kernel";
-    import { checkWorkspace, initializeWorkspace, repairWorkspace, type WorkspaceHealth } from "../services/workspace";
+    import { checkWorkspace, initializeWorkspace, repairWorkspace, workspaceAnchorExists, type WorkspaceHealth } from "../services/workspace";
     import { loadSettings, saveSettings, loadInteractions, saveInteractions, loadUiPreferences, saveUiPreferences, type ThemeColor, type MapProvider, type UiLanguage, type ContactCardFields, DEFAULT_CARD_FIELDS } from "../services/data";
     import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
     import { addInteraction, newInteractionId, removeInteraction, updateInteraction, interactionsOf, recentContacts, staleContacts } from "../services/interactions";
@@ -63,6 +63,8 @@
     export let plugin: Plugin;
 
     let booting = true;
+    let bootStatus = "正在读取本地工作区设置…";
+    let detectHintTimer = 0;
     let fatal = "";
     let settings: ContactsSettings | null = null;
     let health: WorkspaceHealth | null = null;
@@ -249,7 +251,26 @@
         window.removeEventListener("renmai:data-changed", onExternalChange);
         window.clearTimeout(reloadTimer);
         window.clearTimeout(homeBlurTimer);
+        window.clearTimeout(detectHintTimer);
     });
+
+    function setBootStatus(message: string) {
+        bootStatus = message;
+    }
+
+    function scheduleDetectionHint(message: string) {
+        window.clearTimeout(detectHintTimer);
+        detectHintTimer = window.setTimeout(() => {
+            if (booting) setBootStatus(message);
+        }, 500);
+    }
+
+    function detectWithTimeout<T>(promise: Promise<T>, fallback: T): Promise<T> {
+        return Promise.race([
+            promise,
+            new Promise<T>((resolve) => window.setTimeout(() => resolve(fallback), 10_000)),
+        ]);
+    }
 
     async function boot() {
         try {
@@ -269,21 +290,42 @@
             }
             settings = loaded;
             configureMapKey(loaded.amapKey);
-            // 新版本可能新增字段；升级后自动补列，避免用户还要手动点修复。
-            let initialHealth = await checkWorkspace(loaded);
+            // 正常打开时静默检查；超过 500ms 才显示检查状态，避免每次打开都像在恢复数据。
+            scheduleDetectionHint("正在检查工作区…");
+            const anchorAlive = await detectWithTimeout(workspaceAnchorExists(loaded), false);
+            window.clearTimeout(detectHintTimer);
+            let healthTimedOut = false;
+            let initialHealth: WorkspaceHealth;
+            if (!anchorAlive) {
+                initialHealth = { ok: false, missing: [], extra: [], hostExists: false, message: "10 秒内未找到旧宿主文档" };
+            } else {
+                scheduleDetectionHint("正在检查联系人数据库…");
+                const checked = await detectWithTimeout(checkWorkspace(loaded), null);
+                window.clearTimeout(detectHintTimer);
+                healthTimedOut = checked === null;
+                initialHealth = checked ?? { ok: false, missing: [], extra: [], hostExists: true, message: "10 秒内未读到旧数据库" };
+            }
             if (!initialHealth.ok) {
                 if (initialHealth.hostExists && initialHealth.missing.length) {
+                    setBootStatus("正在修复工作区字段…");
                     settings = await repairWorkspace(plugin, loaded);
                     initialHealth = await checkWorkspace(settings);
                 } else {
+                    setBootStatus(anchorAlive && !healthTimedOut
+                        ? "未找到旧宿主文档，正在初始化工作区…"
+                        : anchorAlive
+                            ? "10 秒内未读到旧数据库，正在新建工作区…"
+                            : "未找到旧宿主文档，正在新建工作区…");
                     // 重装/删除旧工作区、数据库或宿主文档后，设置文件可能仍指向失效 ID。
                     // 不要卡在空白页：用原笔记本名称重新发现/重建宿主文档和数据库。
                     try {
-                        settings = await initializeWorkspace(plugin, loaded.notebookName, () => {}, loaded.parentPath ?? "");
+                        settings = await initializeWorkspace(plugin, loaded.notebookName, (message) => setBootStatus(message), loaded.parentPath ?? "");
+                        setBootStatus("正在检查新工作区…");
                         initialHealth = await checkWorkspace(settings);
                     } catch (error) {
                         // 自动恢复失败时回到初始化向导，而不是停在无法操作的空白页。
                         settings = null;
+                        setBootStatus("自动恢复失败，正在回到初始化向导…");
                         booting = false;
                         notify(error instanceof Error ? `自动恢复失败：${error.message}` : "自动恢复失败，请重新初始化工作区", "error");
                         return;
@@ -291,10 +333,13 @@
                 }
             }
             health = initialHealth;
+            setBootStatus("正在载入联系人数据…");
             await refresh();
         } catch (error) {
             fatal = error instanceof Error ? error.message : String(error);
+            settings = null;
         } finally {
+            window.clearTimeout(detectHintTimer);
             booting = false;
         }
     }
@@ -1258,7 +1303,8 @@
     <div class="rm-empty" style="height:100%;border:0;border-radius:0">
         <div class="rm-empty-mark"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
         <strong>正在打开 Mankeep…</strong>
-        <p>读取工作区设置与联系人数据库</p>
+        <p class="rm-boot-status" role="status" aria-live="polite">{bootStatus}</p>
+        <p class="rm-boot-note">首次打开、重装或删除旧笔记本后，会先查找旧宿主文档；不会自动删除已有文档。</p>
     </div>
 {:else if !settings}
     <Wizard {plugin} onDone={wizardDone} />
@@ -1303,7 +1349,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.0.0 · 本地优先</span>
+                <span>v1.0.1 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>

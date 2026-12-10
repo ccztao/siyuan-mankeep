@@ -1,6 +1,6 @@
 {
   "name": "siyuan-mankeep",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "人脉：思源笔记里的联系人、关系、组织经历与生日管理插件",

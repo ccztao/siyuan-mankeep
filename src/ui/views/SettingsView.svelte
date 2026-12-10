@@ -247,7 +247,7 @@
             <h2>关于</h2>
             <p class="rm-desc">Mankeep · 一个轻量的思源联系人管理插件。</p>
             <dl class="rm-kv">
-                <dt>版本</dt><dd>1.0.0</dd>
+                <dt>版本</dt><dd>1.0.1</dd>
                 <dt>模型</dt><dd>一人一文档 + 原生数据库</dd>
             </dl>
             <p class="rm-hint">插件不发送遥测。</p>
