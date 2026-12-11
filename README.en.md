@@ -21,6 +21,7 @@ Local-first · native database · three themes · exportable and recoverable · 
 - Fixed coordinates being cleared automatically while editing an address.
 - Coordinates are kept after address changes and are removed only by Clear coordinates.
 - Stale coordinates are kept but not used for the old address; pick or paste a new point to update.
+- Fixed the top toolbar jumping in height when switching to Calendar.
 
 <details>
 <summary>View previous versions</summary>

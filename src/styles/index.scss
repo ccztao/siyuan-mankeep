@@ -4025,6 +4025,7 @@
 .rm-topbar-inner {
     width: 100%;
     max-width: 1180px;
+    min-height: 40px;
     margin: 0 auto;
     display: flex;
     align-items: center;
@@ -4767,4 +4768,19 @@
 }
 @keyframes rm-migration-spin {
     to { transform: rotate(360deg); }
+}
+
+.rm-boot-status {
+    margin-top: 6px !important;
+    color: var(--rm-text) !important;
+    font-size: 13px !important;
+    font-weight: 600;
+}
+.rm-boot-note {
+    max-width: 360px;
+    margin-top: 4px !important;
+    font-size: 11px !important;
+    line-height: 1.6;
+    color: var(--rm-muted) !important;
+    text-align: center;
 }
