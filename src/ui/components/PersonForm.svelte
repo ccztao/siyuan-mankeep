@@ -105,22 +105,11 @@
     function useExistingAddress(value: string) {
         const target = value.trim().toLowerCase();
         const match = addressOptions.find((option) => option.address.toLowerCase() === target);
-        if (!match) {
-            if (form.homeMapAddress && form.homeMapAddress !== value.trim()) {
-                form.homeLng = undefined;
-                form.homeLat = undefined;
-                form.homeMapAddress = undefined;
-            }
-            return;
-        }
-        if (typeof match.lng === "number" && typeof match.lat === "number") {
+        // 编辑地址时不要自动清空已有坐标；坐标由用户通过「清除坐标」显式删除。
+        if (match && typeof match.lng === "number" && typeof match.lat === "number") {
             form.homeLng = match.lng;
             form.homeLat = match.lat;
             form.homeMapAddress = match.address;
-        } else if (form.homeMapAddress !== match.address) {
-            form.homeLng = undefined;
-            form.homeLat = undefined;
-            form.homeMapAddress = undefined;
         }
     }
 
@@ -273,9 +262,12 @@
             <div class="rm-geo-box">
                 <div class="rm-geo-row">
                     <button class="rm-btn rm-btn-sm rm-btn-primary" type="button" on:click={() => (mapPickerOpen = true)}>精准选点</button>
-                    {#if form.homeLng !== undefined && form.homeLat !== undefined && form.homeMapAddress === form.address.trim()}
+                    {#if form.homeLng !== undefined && form.homeLat !== undefined}
                         <span class="rm-hint">已生成坐标：{form.homeLng.toFixed(6)}, {form.homeLat.toFixed(6)}</span>
                         <a class="rm-link" href={mapMarkerUrl(mapProvider, { lng: form.homeLng, lat: form.homeLat })} target="_blank" rel="noopener noreferrer">{mapProviderLabel(mapProvider)}查看</a>
+                        {#if form.address.trim() && form.homeMapAddress !== form.address.trim()}
+                            <span class="rm-hint">地址已修改，坐标仍保留；可重新选点或清除。</span>
+                        {/if}
                     {:else}
                         <span class="rm-hint">尚未生成坐标</span>
                     {/if}

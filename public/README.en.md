@@ -16,6 +16,15 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 1.0.2
+
+- Fixed coordinates being cleared automatically while editing an address.
+- Coordinates are kept after address changes and are removed only by Clear coordinates.
+- Stale coordinates are kept but not used for the old address; pick or paste a new point to update.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.1
 
 - Fixed the startup status text not being rendered.
@@ -23,9 +32,6 @@ Local-first · native database · three themes · exportable and recoverable · 
 - If the old host document or old data is not found within 10 seconds, a new workspace is created.
 - Initialization then proceeds at the computer's own speed without a fixed 10-second cutoff.
 - Normal opens check the old workspace silently; status is shown only when the check is slow or fails.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 1.0.0
 

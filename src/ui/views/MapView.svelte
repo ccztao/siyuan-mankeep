@@ -63,7 +63,8 @@
                 if (!org?.address?.trim() || activeOrgs.has(org.id)) continue;
                 activeOrgs.add(org.id);
                 const key = `work:${org.id}`;
-                const group = workGroups.get(key) ?? { id: key, kind: "work" as const, address: org.address.trim(), orgName: org.shortName || org.name, orgId: org.id, mapLng: org.mapLng, mapLat: org.mapLat, contacts: [] };
+                const geoMatches = !org.mapAddress || org.mapAddress === org.address.trim();
+                const group = workGroups.get(key) ?? { id: key, kind: "work" as const, address: org.address.trim(), orgName: org.shortName || org.name, orgId: org.id, mapLng: geoMatches ? org.mapLng : undefined, mapLat: geoMatches ? org.mapLat : undefined, contacts: [] };
                 if (!group.contacts.some((item) => item.docId === contact.docId)) group.contacts.push(contact);
                 workGroups.set(key, group);
             }
@@ -73,7 +74,8 @@
                 const org = orgList.find((item) => item.name === contact.org.trim());
                 if (org?.address?.trim()) {
                     const key = `work:${org.id}`;
-                    const group = workGroups.get(key) ?? { id: key, kind: "work" as const, address: org.address.trim(), orgName: org.shortName || org.name, orgId: org.id, mapLng: org.mapLng, mapLat: org.mapLat, contacts: [] };
+                    const geoMatches = !org.mapAddress || org.mapAddress === org.address.trim();
+                const group = workGroups.get(key) ?? { id: key, kind: "work" as const, address: org.address.trim(), orgName: org.shortName || org.name, orgId: org.id, mapLng: geoMatches ? org.mapLng : undefined, mapLat: geoMatches ? org.mapLat : undefined, contacts: [] };
                     if (!group.contacts.some((item) => item.docId === contact.docId)) group.contacts.push(contact);
                     workGroups.set(key, group);
                 }

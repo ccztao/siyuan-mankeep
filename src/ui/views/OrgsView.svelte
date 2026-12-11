@@ -53,7 +53,8 @@
     }
 
     function mapUrl(org: Organization): string {
-        if (typeof org.mapLng === "number" && typeof org.mapLat === "number") {
+        const geoMatches = !org.mapAddress || org.mapAddress === org.address.trim();
+        if (geoMatches && typeof org.mapLng === "number" && typeof org.mapLat === "number") {
             return mapMarkerUrl(mapProvider, { lng: org.mapLng, lat: org.mapLat });
         }
         return mapSearchUrl(mapProvider, org.address);

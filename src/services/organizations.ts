@@ -217,16 +217,17 @@ export async function updateOrganizationMeta(
     target.name = clean;
     target.shortName = patch.shortName.trim();
     target.kind = patch.kind;
-    const addressChanged = target.address !== patch.address.trim();
     target.address = patch.address.trim();
-    if (addressChanged) {
+    // 地址修改时保留坐标；只有用户点击「清除坐标」才显式清除。
+    if (patch.mapLng === undefined || patch.mapLat === undefined || !Number.isFinite(patch.mapLng) || !Number.isFinite(patch.mapLat)) {
         target.mapLng = undefined;
         target.mapLat = undefined;
         target.mapAddress = "";
+    } else {
+        target.mapLng = patch.mapLng;
+        target.mapLat = patch.mapLat;
+        if (typeof patch.mapAddress === "string") target.mapAddress = patch.mapAddress.trim();
     }
-    if (typeof patch.mapLng === "number" && Number.isFinite(patch.mapLng)) target.mapLng = patch.mapLng;
-    if (typeof patch.mapLat === "number" && Number.isFinite(patch.mapLat)) target.mapLat = patch.mapLat;
-    if (typeof patch.mapAddress === "string") target.mapAddress = patch.mapAddress.trim();
     target.note = patch.note.trim();
     target.logo = typeof patch.logo === "string" ? patch.logo : target.logo;
     target.foundedAt = patch.foundedAt.trim();

@@ -928,16 +928,23 @@
             await saveContactPhotos(plugin, nextPhotos);
             photoStore = nextPhotos;
             const address = draft.address.trim();
-            const hasGeo = address && draft.homeMapAddress === address
-                && typeof draft.homeLng === "number" && Number.isFinite(draft.homeLng)
+            // 地址改过时保留旧坐标，避免用户只改门牌/备注就丢掉已选好的位置；
+            // 只有用户点击「清除坐标」把坐标置空时才删除。
+            const hasGeo = typeof draft.homeLng === "number" && Number.isFinite(draft.homeLng)
                 && typeof draft.homeLat === "number" && Number.isFinite(draft.homeLat);
             const entries = { ...homeGeoStore.entries };
             if (hasGeo) {
-                const geo = { lng: draft.homeLng as number, lat: draft.homeLat as number, address };
+                const geo = {
+                    lng: draft.homeLng as number,
+                    lat: draft.homeLat as number,
+                    address: draft.homeMapAddress || address,
+                };
                 const target = normalizeHomeAddress(address);
                 // 同一家庭住址共用一份坐标，多个联系人不需要重复选点。
-                for (const contact of contacts) {
-                    if (normalizeHomeAddress(contact.address) === target) entries[contact.docId] = geo;
+                if (address) {
+                    for (const contact of contacts) {
+                        if (normalizeHomeAddress(contact.address) === target) entries[contact.docId] = geo;
+                    }
                 }
                 entries[saved.docId] = geo;
             } else {
@@ -1349,7 +1356,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.0.1 · 本地优先</span>
+                <span>v1.0.2 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>

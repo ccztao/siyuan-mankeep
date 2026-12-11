@@ -25,7 +25,8 @@
         if (event.key === "Escape") onClose();
     }
 
-    $: officeMapUrl = typeof organization.mapLng === "number" && typeof organization.mapLat === "number"
+    $: geoMatches = !organization.mapAddress || organization.mapAddress === organization.address.trim();
+    $: officeMapUrl = geoMatches && typeof organization.mapLng === "number" && typeof organization.mapLat === "number"
         ? mapMarkerUrl(mapProvider, { lng: organization.mapLng, lat: organization.mapLat })
         : mapSearchUrl(mapProvider, organization.address || "");
 </script>

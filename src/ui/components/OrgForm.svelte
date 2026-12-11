@@ -363,9 +363,12 @@
             <div class="rm-geo-box">
                 <div class="rm-geo-row">
                     <button class="rm-btn rm-btn-sm rm-btn-primary" type="button" on:click={() => (mapPickerOpen = true)}>精准选点</button>
-                    {#if mapLng !== undefined && mapLat !== undefined && mapAddress === address.trim()}
+                    {#if mapLng !== undefined && mapLat !== undefined}
                         <span class="rm-hint">已生成坐标：{mapLng.toFixed(6)}, {mapLat.toFixed(6)}</span>
                         <a class="rm-link" href={mapMarkerUrl(mapProvider, { lng: mapLng, lat: mapLat })} target="_blank" rel="noopener noreferrer">{mapProviderLabel(mapProvider)}查看</a>
+                        {#if address.trim() && mapAddress !== address.trim()}
+                            <span class="rm-hint">地址已修改，坐标仍保留；可重新选点或清除。</span>
+                        {/if}
                     {:else}
                         <span class="rm-hint">尚未生成坐标</span>
                     {/if}
