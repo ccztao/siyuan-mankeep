@@ -41,6 +41,7 @@
         { value: "blue", label: "领英蓝", desc: "默认，冷静专业" },
         { value: "orange", label: "暖橘", desc: "温暖有质感" },
         { value: "green", label: "松绿", desc: "沉静自然" },
+        { value: "purple", label: "暮紫", desc: "柔和有层次" },
     ];
 
     let staleDays = settings.staleDays;
@@ -247,7 +248,7 @@
             <h2>关于</h2>
             <p class="rm-desc">Mankeep · 一个轻量的思源联系人管理插件。</p>
             <dl class="rm-kv">
-                <dt>版本</dt><dd>1.0.2</dd>
+                <dt>版本</dt><dd>1.0.3</dd>
                 <dt>模型</dt><dd>一人一文档 + 原生数据库</dd>
             </dl>
             <p class="rm-hint">插件不发送遥测。</p>

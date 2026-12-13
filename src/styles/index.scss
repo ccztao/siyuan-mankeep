@@ -3526,7 +3526,7 @@
     border-color: rgba(var(--rm-accent-pale-rgb), 0.18);
 }
 
-/* ---------- 主题：领英蓝 / 暖橘 / 松绿 ---------- */
+/* ---------- 主题：领英蓝 / 暖橘 / 松绿 / 暮紫 ---------- */
 
 .rm-theme-choices {
     display: grid;
@@ -3593,6 +3593,10 @@
     background: linear-gradient(145deg, #8fd4b6, #1f7a5a 55%, #0d4b36);
 }
 
+.rm-theme-swatch.purple {
+    background: linear-gradient(145deg, #d8ccff, #7c3aed 55%, #4c1d95);
+}
+
 .rm-theme-root[data-theme-color="orange"] {
     --rm-primary: #f0641a;
     --rm-primary-strong: #a83c00;
@@ -3608,6 +3612,23 @@
         radial-gradient(900px 520px at 100% -8%, rgba(240, 100, 26, 0.16), transparent 62%),
         radial-gradient(700px 420px at 0% 100%, rgba(255, 176, 80, 0.12), transparent 64%),
         linear-gradient(180deg, #fffaf2 0%, #fff0df 56%, #ffe9d4 100%);
+}
+
+.rm-theme-root[data-theme-color="purple"] {
+    --rm-primary: #7c3aed;
+    --rm-primary-strong: #5b21b6;
+    --rm-primary-weak: rgba(124, 58, 237, 0.13);
+    --rm-accent-rgb: 124, 58, 237;
+    --rm-accent-light: #a78bfa;
+    --rm-accent-light-rgb: 167, 139, 250;
+    --rm-accent-soft: #c4b5fd;
+    --rm-accent-soft-rgb: 196, 181, 253;
+    --rm-accent-pale: #ede9fe;
+    --rm-accent-pale-rgb: 237, 233, 254;
+    background:
+        radial-gradient(900px 520px at 100% -8%, rgba(124, 58, 237, 0.14), transparent 62%),
+        radial-gradient(700px 420px at 0% 100%, rgba(167, 139, 250, 0.10), transparent 64%),
+        linear-gradient(180deg, #fbf9ff 0%, #f3efff 56%, #ede7ff 100%);
 }
 
 .rm-theme-root[data-theme-color="green"] {
@@ -3657,6 +3678,22 @@
     background:
         radial-gradient(900px 520px at 100% -8%, rgba(115, 201, 164, 0.12), transparent 62%),
         linear-gradient(180deg, #17201c 0%, #131b17 56%, #101713 100%);
+}
+
+[data-theme-mode="dark"] .rm-theme-root[data-theme-color="purple"] {
+    --rm-primary: #c4b5fd;
+    --rm-primary-strong: #ede9fe;
+    --rm-primary-weak: rgba(196, 181, 253, 0.16);
+    --rm-accent-rgb: 196, 181, 253;
+    --rm-accent-light: #d8ccff;
+    --rm-accent-light-rgb: 216, 204, 255;
+    --rm-accent-soft: #c4b5fd;
+    --rm-accent-soft-rgb: 196, 181, 253;
+    --rm-accent-pale: #ede9fe;
+    --rm-accent-pale-rgb: 237, 233, 254;
+    background:
+        radial-gradient(900px 520px at 100% -8%, rgba(196, 181, 253, 0.13), transparent 62%),
+        linear-gradient(180deg, #1c1728 0%, #161220 56%, #120f1a 100%);
 }
 
 
@@ -4783,4 +4820,60 @@
     line-height: 1.6;
     color: var(--rm-muted) !important;
     text-align: center;
+}
+
+/* ---------- 移动端对话框：全屏、安全区与关闭按钮 ---------- */
+
+.rm-mobile-dialog.b3-dialog {
+    padding: 0 !important;
+}
+
+.rm-mobile-dialog .b3-dialog__container {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+}
+
+.rm-mobile-dialog .b3-dialog__header {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    min-height: 48px !important;
+    padding: max(8px, env(safe-area-inset-top)) 14px 8px !important;
+}
+
+.rm-mobile-dialog .b3-dialog__body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}
+
+.rm-mobile-host,
+.rm-mobile-host .rm-root,
+.rm-mobile-host .rm-theme-root,
+.rm-mobile-host .rm-shell {
+    height: 100%;
+    min-height: 0;
+}
+
+.rm-mobile-dialog .b3-dialog__close {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 20 !important;
+}
+
+/* 内容区底部给手势区和底部导航留出空间 */
+@media (max-width: 760px) {
+    .rm-mobile-host .rm-content {
+        padding-bottom: calc(20px + env(safe-area-inset-bottom)) !important;
+    }
 }

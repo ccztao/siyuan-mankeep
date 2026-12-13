@@ -6,7 +6,7 @@ Manage contacts, relationships, organization history, birthdays, interactions an
 
 **One person, one document. Structured data lives in a native SiYuan database.**
 
-Local-first · native database · three themes · exportable and recoverable · no telemetry
+Local-first · native database · four themes · exportable and recoverable · no telemetry
 
 ## Why Mankeep
 
@@ -16,15 +16,20 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ## Recent fixes
 
+### 1.0.3
+
+- Fixed bottom navigation covering content on mobile with the default theme.
+- Fixed the Neo theme not being full screen and missing the close button on mobile.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.2
 
 - Fixed coordinates being cleared automatically while editing an address.
 - Coordinates are kept after address changes and are removed only by Clear coordinates.
 - Stale coordinates are kept but not used for the old address; pick or paste a new point to update.
 - Fixed the top toolbar jumping in height when switching to Calendar.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 1.0.1
 
@@ -166,7 +171,7 @@ Local-first · native database · three themes · exportable and recoverable · 
 
 ### Themes
 
-![Three themes](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/theme-showcase.jpg)
+![Four themes](https://gcore.jsdelivr.net/gh/ccztao/siyuan-mankeep@main/screenshots/theme-showcase.jpg)
 
 LinkedIn Blue, Warm Orange and Pine Green. Switch in Settings → Theme Colors. Light and dark modes are both supported.
 

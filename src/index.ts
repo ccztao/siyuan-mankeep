@@ -99,6 +99,7 @@ export default class RenmaiPlugin extends Plugin {
                 this.mobileDialog = null;
             },
         });
+        dialog.element.classList.add("rm-mobile-dialog");
         const host = dialog.element.querySelector(".rm-mobile-host") as HTMLElement | null;
         if (host) {
             // 与桌面页签保持同一个 .rm-root 容器，CSS 变量和主题才能生效。
