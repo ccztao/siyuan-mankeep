@@ -32,11 +32,11 @@ try {
         // Fresh CI workspaces start with the plugin files installed but disabled.
         // Ask SiYuan to enable the already-installed plugin, then reload the stage page.
         const result = await page.evaluate(async (authToken) => {
-            const response = await fetch("/api/petal/setPetalEnabled", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: `Token ${authToken}` } : {}) },
-                body: JSON.stringify({ packageName: "siyuan-mankeep", enabled: true, frontend: "desktop" }),
-            });
+            const headers = { "Content-Type": "application/json", ...(authToken ? { Authorization: `Token ${authToken}` } : {}) };
+            const post = (path, body) => fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+            await post("/api/setting/setBazaarPetalDisabled", { petalDisabled: false });
+            await post("/api/setting/setBazaar", { trust: true });
+            const response = await post("/api/petal/setPetalEnabled", { packageName: "siyuan-mankeep", enabled: true, frontend: "desktop" });
             return response.ok;
         }, token);
         if (!result) throw new Error("Could not enable Mankeep in the test workspace");
