@@ -3,6 +3,7 @@ import type { Plugin } from "siyuan";
 import type { ContactsSettings, Interaction, InteractionStore } from "../types";
 import { ID_PATTERN } from "../api/kernel";
 import { parseDateString, todayString } from "../domain/format";
+import { withStorageLock } from "./storageQueue";
 
 export const SETTINGS_FILE = "settings.json";
 export const INTERACTIONS_FILE = "interactions.json";
@@ -65,10 +66,12 @@ export async function loadSettings(plugin: Plugin): Promise<ContactsSettings | n
 }
 
 export async function saveSettings(plugin: Plugin, settings: ContactsSettings): Promise<void> {
-    const result = await plugin.saveData(SETTINGS_FILE, settings);
-    if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
-        throw new Error("设置保存失败");
-    }
+    await withStorageLock(SETTINGS_FILE, async () => {
+        const result = await plugin.saveData(SETTINGS_FILE, settings);
+        if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
+            throw new Error("设置保存失败");
+        }
+    });
 }
 
 export function emptyInteractionStore(): InteractionStore {
@@ -119,13 +122,15 @@ export async function loadInteractions(plugin: Plugin): Promise<InteractionStore
 }
 
 export async function saveInteractions(plugin: Plugin, store: InteractionStore): Promise<void> {
-    const result = await plugin.saveData(INTERACTIONS_FILE, store);
-    if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
-        throw new Error("互动记录保存失败");
-    }
+    await withStorageLock(INTERACTIONS_FILE, async () => {
+        const result = await plugin.saveData(INTERACTIONS_FILE, store);
+        if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
+            throw new Error("互动记录保存失败");
+        }
+    });
 }
 
-export type ThemeColor = "blue" | "orange" | "green";
+export type ThemeColor = "blue" | "orange" | "green" | "purple";
 export type MapProvider = "amap" | "baidu" | "google";
 export type UiLanguage = "zh" | "en";
 
@@ -170,7 +175,7 @@ export function normalizeUiPreferences(raw: unknown): UiPreferences {
         : record.direction === "asc"
             ? "asc"
             : sort === "recent" ? "desc" : "asc";
-    const theme: ThemeColor = record.theme === "orange" || record.theme === "green" ? record.theme : "blue";
+    const theme: ThemeColor = record.theme === "orange" || record.theme === "green" || record.theme === "purple" ? record.theme : "blue";
     const mapProvider: MapProvider = record.mapProvider === "baidu"
         ? "baidu"
         : record.mapProvider === "google" ? "google" : "amap";
@@ -198,7 +203,7 @@ export async function loadUiPreferences(plugin: Plugin): Promise<UiPreferences> 
 
 export async function saveUiPreferences(plugin: Plugin, prefs: UiPreferences): Promise<void> {
     try {
-        await plugin.saveData(UI_FILE, prefs);
+        await withStorageLock(UI_FILE, () => plugin.saveData(UI_FILE, prefs));
     } catch {
         /* 偏好保存失败不影响主流程 */
     }

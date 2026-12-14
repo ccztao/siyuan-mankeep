@@ -1,5 +1,6 @@
 import type { Plugin } from "siyuan";
 import type { Contact } from "../types";
+import { withStorageLock } from "./storageQueue";
 
 const FILE = "home-geo.json";
 
@@ -53,10 +54,12 @@ export async function loadHomeGeo(plugin: Plugin): Promise<HomeGeoStore> {
 }
 
 export async function saveHomeGeo(plugin: Plugin, store: HomeGeoStore): Promise<void> {
-    const result = await plugin.saveData(FILE, store);
-    if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
-        throw new Error("家庭地址坐标保存失败");
-    }
+    await withStorageLock(FILE, async () => {
+        const result = await plugin.saveData(FILE, store);
+        if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
+            throw new Error("家庭地址坐标保存失败");
+        }
+    });
 }
 
 export function normalizeHomeAddress(address: string): string {

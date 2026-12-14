@@ -6,3 +6,4 @@ package.zip
 .pnpm-store/
 *.log
 .DS_Store
+coverage/

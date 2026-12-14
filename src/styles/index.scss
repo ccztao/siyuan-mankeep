@@ -4877,3 +4877,8 @@
         padding-bottom: calc(20px + env(safe-area-inset-bottom)) !important;
     }
 }
+
+.rm-custom-select-option.highlighted {
+    background: var(--rm-primary-weak);
+    color: var(--rm-primary-strong);
+}

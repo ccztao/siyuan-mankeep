@@ -1,4 +1,5 @@
 import type { Plugin } from "siyuan";
+import { withStorageLock } from "./storageQueue";
 
 const FILE = "contact-photos.json";
 
@@ -19,5 +20,5 @@ export async function loadContactPhotos(plugin: Plugin): Promise<ContactPhotoSto
 }
 
 export async function saveContactPhotos(plugin: Plugin, store: ContactPhotoStore): Promise<void> {
-    await plugin.saveData(FILE, store);
+    await withStorageLock(FILE, () => plugin.saveData(FILE, store));
 }

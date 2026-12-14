@@ -16,13 +16,21 @@ Local-first · native database · four themes · exportable and recoverable · n
 
 ## Recent fixes
 
+### 1.0.4
+
+- Added Vitest unit tests and GitHub Actions CI.
+- Added JSON storage queues and Web Locks; refresh requests are queued instead of dropped.
+- Added keyboard navigation to the custom select (arrows, Home / End, Enter, Escape).
+- Extracted workspace startup detection into its own module.
+- Updated the four-theme showcase image and shipped CHANGELOG with the package.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.3
 
 - Fixed bottom navigation covering content on mobile with the default theme.
 - Fixed the Neo theme not being full screen and missing the close button on mobile.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 1.0.2
 
@@ -230,3 +238,5 @@ If Mankeep is useful to you, you are welcome to scan the code and buy the develo
 ## License
 
 This project is open source under the [MIT License](LICENSE).
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.

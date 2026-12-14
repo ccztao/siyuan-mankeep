@@ -3,6 +3,7 @@
  * 私有 JSON 仍是插件的数据源；人物文档里的内容是可读镜像。
  */
 import type { Plugin } from "siyuan";
+import { withStorageLock } from "./storageQueue";
 import type { Interaction } from "../types";
 import { appendBlock, getChildBlocks, updateBlockMarkdown } from "../api/kernel";
 import { kindLabel } from "./interactions";
@@ -50,7 +51,7 @@ async function loadStore(plugin: Plugin): Promise<DocStore> {
 }
 
 async function saveStore(plugin: Plugin, store: DocStore): Promise<void> {
-    await plugin.saveData(FILE, store);
+    await withStorageLock(FILE, () => plugin.saveData(FILE, store));
 }
 
 const KIND_ICON: Record<Interaction["kind"], string> = {

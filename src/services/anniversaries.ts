@@ -1,5 +1,6 @@
 /** 联系人纪念日：每年按同月同日重复，保存在插件私有 JSON。 */
 import type { Plugin } from "siyuan";
+import { withStorageLock } from "./storageQueue";
 import type { Anniversary, AnniversaryStore, Contact } from "../types";
 import { dateToString, daysBetween, parseDateString, todayString } from "../domain/format";
 
@@ -58,10 +59,12 @@ export async function loadAnniversaryStore(plugin: Plugin): Promise<AnniversaryS
 }
 
 export async function saveAnniversaryStore(plugin: Plugin, store: AnniversaryStore): Promise<void> {
-    const result = await plugin.saveData(ANNIVERSARIES_FILE, store);
-    if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
-        throw new Error("纪念日保存失败");
-    }
+    await withStorageLock(ANNIVERSARIES_FILE, async () => {
+        const result = await plugin.saveData(ANNIVERSARIES_FILE, store);
+        if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
+            throw new Error("纪念日保存失败");
+        }
+    });
 }
 
 export async function addAnniversary(plugin: Plugin, input: { personDocId: string; title: string; date: string; note?: string }): Promise<Anniversary> {

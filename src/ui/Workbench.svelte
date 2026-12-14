@@ -9,7 +9,8 @@
     } from "../types";
     import type { KernelDoc } from "../api/kernel";
     import { renameNotebook } from "../api/kernel";
-    import { checkWorkspace, initializeWorkspace, repairWorkspace, workspaceAnchorExists, type WorkspaceHealth } from "../services/workspace";
+    import { checkWorkspace, type WorkspaceHealth } from "../services/workspace";
+    import { ensureWorkspace } from "./workbench/workspaceBoot";
     import { loadSettings, saveSettings, loadInteractions, saveInteractions, loadUiPreferences, saveUiPreferences, type ThemeColor, type MapProvider, type UiLanguage, type ContactCardFields, DEFAULT_CARD_FIELDS } from "../services/data";
     import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
     import { addInteraction, newInteractionId, removeInteraction, updateInteraction, interactionsOf, recentContacts, staleContacts } from "../services/interactions";
@@ -110,6 +111,7 @@
     let layout: "cards" | "table" = "cards";
     let selected: Contact | null = null;
     let refreshing = false;
+    let refreshQueued = false;
 
     let formOpen = false;
     let formKey = 0;
@@ -252,6 +254,7 @@
         window.clearTimeout(reloadTimer);
         window.clearTimeout(homeBlurTimer);
         window.clearTimeout(detectHintTimer);
+        window.clearTimeout(backupTimer);
     });
 
     function setBootStatus(message: string) {
@@ -263,13 +266,6 @@
         detectHintTimer = window.setTimeout(() => {
             if (booting) setBootStatus(message);
         }, 500);
-    }
-
-    function detectWithTimeout<T>(promise: Promise<T>, fallback: T): Promise<T> {
-        return Promise.race([
-            promise,
-            new Promise<T>((resolve) => window.setTimeout(() => resolve(fallback), 10_000)),
-        ]);
     }
 
     async function boot() {
@@ -291,46 +287,20 @@
             settings = loaded;
             configureMapKey(loaded.amapKey);
             // 正常打开时静默检查；超过 500ms 才显示检查状态，避免每次打开都像在恢复数据。
-            scheduleDetectionHint("正在检查工作区…");
-            const anchorAlive = await detectWithTimeout(workspaceAnchorExists(loaded), false);
-            window.clearTimeout(detectHintTimer);
-            let healthTimedOut = false;
             let initialHealth: WorkspaceHealth;
-            if (!anchorAlive) {
-                initialHealth = { ok: false, missing: [], extra: [], hostExists: false, message: "10 秒内未找到旧宿主文档" };
-            } else {
-                scheduleDetectionHint("正在检查联系人数据库…");
-                const checked = await detectWithTimeout(checkWorkspace(loaded), null);
-                window.clearTimeout(detectHintTimer);
-                healthTimedOut = checked === null;
-                initialHealth = checked ?? { ok: false, missing: [], extra: [], hostExists: true, message: "10 秒内未读到旧数据库" };
-            }
-            if (!initialHealth.ok) {
-                if (initialHealth.hostExists && initialHealth.missing.length) {
-                    setBootStatus("正在修复工作区字段…");
-                    settings = await repairWorkspace(plugin, loaded);
-                    initialHealth = await checkWorkspace(settings);
-                } else {
-                    setBootStatus(anchorAlive && !healthTimedOut
-                        ? "未找到旧宿主文档，正在初始化工作区…"
-                        : anchorAlive
-                            ? "10 秒内未读到旧数据库，正在新建工作区…"
-                            : "未找到旧宿主文档，正在新建工作区…");
-                    // 重装/删除旧工作区、数据库或宿主文档后，设置文件可能仍指向失效 ID。
-                    // 不要卡在空白页：用原笔记本名称重新发现/重建宿主文档和数据库。
-                    try {
-                        settings = await initializeWorkspace(plugin, loaded.notebookName, (message) => setBootStatus(message), loaded.parentPath ?? "");
-                        setBootStatus("正在检查新工作区…");
-                        initialHealth = await checkWorkspace(settings);
-                    } catch (error) {
-                        // 自动恢复失败时回到初始化向导，而不是停在无法操作的空白页。
-                        settings = null;
-                        setBootStatus("自动恢复失败，正在回到初始化向导…");
-                        booting = false;
-                        notify(error instanceof Error ? `自动恢复失败：${error.message}` : "自动恢复失败，请重新初始化工作区", "error");
-                        return;
-                    }
-                }
+            try {
+                const result = await ensureWorkspace(plugin, loaded, setBootStatus, (message) => {
+                    if (message) scheduleDetectionHint(message);
+                    else window.clearTimeout(detectHintTimer);
+                });
+                settings = result.settings;
+                initialHealth = result.health;
+            } catch (error) {
+                settings = null;
+                setBootStatus("自动恢复失败，正在回到初始化向导…");
+                booting = false;
+                notify(error instanceof Error ? `自动恢复失败：${error.message}` : "自动恢复失败，请重新初始化工作区", "error");
+                return;
             }
             health = initialHealth;
             setBootStatus("正在载入联系人数据…");
@@ -352,46 +322,58 @@
     }
 
     async function refresh() {
-        if (!settings || refreshing) return;
+        if (!settings) return;
+        if (refreshing) {
+            refreshQueued = true;
+            return;
+        }
         refreshing = true;
         try {
-            const people = await loadContacts(settings);
-            const [interactionStore, orgList, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
-                loadInteractions(plugin),
-                syncOrganizations(plugin, people),
-                loadAnniversaryStore(plugin),
-                loadLedgerStore(plugin),
-                loadHomeGeo(plugin),
-                loadContactPhotos(plugin),
-            ]);
-            photoStore = photos;
-            const membershipStore = await syncLegacyMemberships(plugin, people, orgList);
-            contacts = withHomeGeo(people, geoData).map((contact) => ({ ...contact, photo: photos[contact.docId] ?? "" }));
-            homeGeoStore = geoData;
-            void loadBacklinkCounts(contacts.map((contact) => contact.docId))
-                .then((counts) => { backlinkCounts = counts; })
-                .catch((error) => console.warn("[mankeep] load backlinks failed", error));
-            store = interactionStore;
-            anniversaryStore = anniversaryData;
-            ledgerStore = ledgerData;
-            organizations = orgList;
-            memberships = membershipStore.memberships;
-            if (selected) {
-                const current = selected;
-                selected = contacts.find((contact) => contact.itemId === current.itemId) ?? null;
-            }
-            if (orgDetail) {
-                const currentOrg = orgDetail;
-                orgDetail = orgList.find((org) => org.id === currentOrg.id) ?? null;
-            }
-            if (!backupChecked) {
-                backupChecked = true;
-                await ensureBackupNow();
-            }
-        } catch (error) {
-            notify(error instanceof Error ? error.message : String(error), "error");
+            do {
+                refreshQueued = false;
+                await refreshOnce();
+            } while (refreshQueued && settings);
         } finally {
             refreshing = false;
+        }
+    }
+
+    async function refreshOnce() {
+        try {
+        const people = await loadContacts(settings);
+        const [interactionStore, orgList, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
+            loadInteractions(plugin),
+            syncOrganizations(plugin, people),
+            loadAnniversaryStore(plugin),
+            loadLedgerStore(plugin),
+            loadHomeGeo(plugin),
+            loadContactPhotos(plugin),
+        ]);
+        photoStore = photos;
+        const membershipStore = await syncLegacyMemberships(plugin, people, orgList);
+        contacts = withHomeGeo(people, geoData).map((contact) => ({ ...contact, photo: photos[contact.docId] ?? "" }));
+        homeGeoStore = geoData;
+        void loadBacklinkCounts(contacts.map((contact) => contact.docId))
+            .then((counts) => { backlinkCounts = counts; })
+            .catch((error) => console.warn("[mankeep] load backlinks failed", error));
+        store = interactionStore;
+        anniversaryStore = anniversaryData;
+        ledgerStore = ledgerData;
+        organizations = orgList;
+        memberships = membershipStore.memberships;
+        if (selected) {
+            const current = selected;
+            selected = contacts.find((contact) => contact.itemId === current.itemId) ?? null;
+        }
+        if (orgDetail) {
+            const currentOrg = orgDetail;
+            orgDetail = orgList.find((org) => org.id === currentOrg.id) ?? null;
+        }
+        if (!backupChecked) {
+            backupChecked = true;
+            await ensureBackupNow();
+        }        } catch (error) {
+            notify(error instanceof Error ? error.message : String(error), "error");
         }
     }
 
@@ -1356,7 +1338,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.0.3 · 本地优先</span>
+                <span>v1.0.4 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>

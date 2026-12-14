@@ -19,14 +19,22 @@
 
 ## 最近修复
 
+### 1.0.4
+
+- 添加 Vitest 单元测试与 GitHub Actions CI。
+- JSON 存储写入增加队列与 Web Locks；刷新请求排队重跑，避免并发丢更新。
+- 自定义下拉框支持方向键、Home / End、Enter、Escape 键盘操作。
+- 启动工作区检测逻辑提取为独立模块。
+- 更新四种主题展示图，新增 CHANGELOG 并随安装包分发。
+
+<details>
+<summary>查看历史版本</summary>
+
 ### 1.0.3
 
 - 新增「暮紫」主题，适配浅色和深色模式。
 - 修复手机默认主题底部导航遮挡内容。
 - 修复 Neo 主题手机端无法全屏、缺少关闭按钮。
-
-<details>
-<summary>查看历史版本</summary>
 
 ### 1.0.2
 
@@ -233,3 +241,5 @@ pnpm package   # 生成 package.zip
 ## 许可证
 
 本项目以 [MIT License](LICENSE) 开源。
+
+变更记录见 [CHANGELOG.md](CHANGELOG.md)。
