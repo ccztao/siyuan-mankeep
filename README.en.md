@@ -16,19 +16,23 @@ Local-first · native database · four themes · exportable and recoverable · n
 
 ## Recent fixes
 
+### 1.1.0
+
+- Added JSON store schema version guards and migration foundations.
+- Added copyable startup diagnostics for troubleshooting.
+- Continued splitting Workbench: startup detection, backup snapshots, exports, topbar search, interaction notes and view titles.
+- Removed pinyin-pro in favor of Intl.Collator plus polyphonic-surname homophone mapping; index.js about 910 KB → 623 KB, gzip about 348 KB → 206 KB.
+- Fixed startup-timeout semantics and preserved user preferences on reinitialization; stale-write conflicts now auto-refresh.
+- Hardened packaging: reject dotfiles and verify required files and version consistency.
+- Added a local E2E smoke script and CI workflow.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.5
 
 - Added cross-window revision checks: stale writes now ask for a refresh instead of silently overwriting.
 - Expanded storage transaction locking and conflict regression tests.
-- Extracted the backup snapshot builder into its own module with tests.
-- Added a local Playwright smoke-test script (requires a running SiYuan instance).
-- Extracted data export helpers and added tests for timeout cleanup and backup generation.
-- Fixed startup timeout semantics: a timeout no longer creates a new workspace; initialization only happens after confirming the old workspace is missing, while preserving preferences.
-- Removed pinyin-pro in favor of Intl.Collator plus polyphonic-surname homophone mapping, significantly reducing the bundle.
-- Added Copy diagnostics under Settings → About for recent startup steps and errors.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 1.0.4
 

@@ -1330,7 +1330,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.0.5 · 本地优先</span>
+                <span>v1.1.0 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
