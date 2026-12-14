@@ -176,6 +176,18 @@ export interface WorkspaceHealth {
     message: string;
 }
 
+/** 轻量检查：宿主文档是否还在；用于启动时避免先访问已删除的 AV 数据库。 */
+export async function workspaceAnchorExists(settings: ContactsSettings): Promise<boolean> {
+    try {
+        const notebooks = await listNotebooks();
+        if (!notebooks.some((notebook) => notebook.id === settings.notebookId)) return false;
+        const docs = await findDocsByName(settings.notebookId, HOST_DOC_TITLE);
+        return docs.some((doc) => doc.id === settings.hostDocId);
+    } catch {
+        return false;
+    }
+}
+
 export async function checkWorkspace(settings: ContactsSettings): Promise<WorkspaceHealth> {
     const missing: FieldKey[] = [];
     try {
