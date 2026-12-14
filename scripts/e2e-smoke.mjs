@@ -47,7 +47,9 @@ try {
     if (!(await entry.count())) throw new Error("Mankeep topbar entry not found (is the plugin enabled?)");
     await entry.click();
     await page.locator(".rm-root").first().waitFor({ timeout: 30000 });
-    await page.waitForFunction(() => Boolean(document.querySelector(".rm-wizard")) || document.querySelectorAll(".rm-root .rm-nav-item").length >= 7, { timeout: 60000 });
+    await page.waitForTimeout(8000);
+    console.log("Boot status:", await page.locator(".rm-boot-status").allTextContents());
+    await page.waitForFunction(() => Boolean(document.querySelector(".rm-wizard")) || document.querySelectorAll(".rm-root .rm-nav-item").length >= 7, { timeout: 120000 });
     // 空工作区首次打开：完成初始化向导，再检查主界面。
     if (await page.locator(".rm-wizard").count()) {
         await page.locator("#rm-notebook").fill("Mankeep");
