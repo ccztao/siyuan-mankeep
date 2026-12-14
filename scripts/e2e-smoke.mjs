@@ -27,6 +27,21 @@ try {
     await page.goto(`${base}/stage/build/desktop/`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.waitForTimeout(5000);
     const entry = page.locator('[data-topbar-entry*="siyuan-mankeep"]');
+    if (!(await entry.count())) {
+        // Fresh CI workspaces start with the plugin files installed but disabled.
+        // Ask SiYuan to enable the already-installed plugin, then reload the stage page.
+        const result = await page.evaluate(async (authToken) => {
+            const response = await fetch("/api/petal/setPetalEnabled", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: `Token ${authToken}` } : {}) },
+                body: JSON.stringify({ packageName: "siyuan-mankeep", enabled: true, frontend: "desktop" }),
+            });
+            return response.ok;
+        }, token);
+        if (!result) throw new Error("Could not enable Mankeep in the test workspace");
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+        await page.waitForTimeout(6000);
+    }
     if (!(await entry.count())) throw new Error("Mankeep topbar entry not found (is the plugin enabled?)");
     await entry.click();
     await page.locator(".rm-root").first().waitFor({ timeout: 30000 });
