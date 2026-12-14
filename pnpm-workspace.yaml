@@ -1,0 +1,6 @@
+packages:
+  - "."
+
+# pnpm 11: false explicitly declines this optional build script (and avoids CI failure).
+allowBuilds:
+  "@parcel/watcher": false

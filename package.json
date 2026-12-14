@@ -39,10 +39,5 @@
     "url": "git+https://github.com/ccztao/siyuan-mankeep.git"
   },
   "license": "MIT",
-  "packageManager": "pnpm@11.28.5",
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "@parcel/watcher"
-    ]
-  }
+  "packageManager": "pnpm@11.28.5"
 }
