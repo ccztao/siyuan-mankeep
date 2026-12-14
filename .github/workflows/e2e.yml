@@ -1,0 +1,39 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Prepare SiYuan test workspace
+        run: |
+          mkdir -p siyuan-workspace/data/plugins/siyuan-mankeep
+          cp -R dist/. siyuan-workspace/data/plugins/siyuan-mankeep/
+          docker run -d --name siyuan -p 6806:6806 \
+            -v "$PWD/siyuan-workspace:/siyuan/workspace" \
+            -e SIYUAN_ACCESS_AUTH_CODE_BYPASS=true \
+            b3log/siyuan:latest serve --workspace=/siyuan/workspace --lang=zh_CN
+          for i in $(seq 1 60); do
+            i=$((i+1))
+            if curl -s -o /dev/null http://127.0.0.1:6806/; then break; fi
+            sleep 2
+          done
+      - name: Run smoke test
+        run: |
+          TOKEN=$(python3 -c "import json; print(json.load(open('siyuan-workspace/conf/conf.json'))['api']['token'])")
+          SIYUAN_URL=http://127.0.0.1:6806 SIYUAN_TOKEN="$TOKEN" CHROME_PATH=/usr/bin/google-chrome pnpm e2e
+      - name: Dump SiYuan logs on failure
+        if: failure()
+        run: docker logs siyuan | tail -100
