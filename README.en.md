@@ -20,6 +20,12 @@ Local-first · native database · four themes · exportable and recoverable · n
 
 - Added cross-window revision checks: stale writes now ask for a refresh instead of silently overwriting.
 - Expanded storage transaction locking and conflict regression tests.
+- Extracted the backup snapshot builder into its own module with tests.
+- Added a local Playwright smoke-test script (requires a running SiYuan instance).
+- Extracted data export helpers and added tests for timeout cleanup and backup generation.
+- Fixed startup timeout semantics: a timeout no longer creates a new workspace; initialization only happens after confirming the old workspace is missing, while preserving preferences.
+- Removed pinyin-pro in favor of Intl.Collator plus polyphonic-surname homophone mapping, significantly reducing the bundle.
+- Added Copy diagnostics under Settings → About for recent startup steps and errors.
 
 <details>
 <summary>View previous versions</summary>
@@ -205,6 +211,9 @@ pnpm install
 pnpm dev       # watch build to dev/
 pnpm build     # production build to dist/
 pnpm check     # TypeScript type check
+pnpm test      # Vitest unit tests
+pnpm e2e       # local Playwright smoke (needs running SiYuan; set SIYUAN_URL / SIYUAN_TOKEN / CHROME_PATH)
+pnpm verify    # check + test + build + package
 pnpm package   # create package.zip
 ```
 

@@ -11,6 +11,13 @@
     import { renameNotebook } from "../api/kernel";
     import { checkWorkspace, type WorkspaceHealth } from "../services/workspace";
     import { ensureWorkspace } from "./workbench/workspaceBoot";
+    import { recordDiagnostic } from "../services/diagnostics";
+    import { isStorageConflict } from "../services/storageQueue";
+    import { buildBackupPayload } from "./workbench/backupPayload";
+    import { downloadJsonExport, downloadVCard } from "./workbench/exporting";
+    import { interactionNoteWithoutMentions } from "./workbench/interactionNote";
+    import { isSearchableView, topSearchPlaceholder as getTopSearchPlaceholder } from "./workbench/topSearch";
+    import { VIEW_TITLES } from "./workbench/viewTitles";
     import { loadSettings, saveSettings, loadInteractions, saveInteractions, loadUiPreferences, saveUiPreferences, type ThemeColor, type MapProvider, type UiLanguage, type ContactCardFields, DEFAULT_CARD_FIELDS } from "../services/data";
     import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
     import { addInteraction, newInteractionId, removeInteraction, updateInteraction, interactionsOf, recentContacts, staleContacts } from "../services/interactions";
@@ -36,7 +43,6 @@
     } from "../services/ledger";
     import { upcomingBirthdays } from "../domain/birthday";
     import { contactMatches, contactToDraft, emptyDraft, sortContacts } from "../domain/person";
-    import { contactsToVCard, downloadText } from "../domain/vcard";
     import { todayString } from "../domain/format";
     import Wizard from "./Wizard.svelte";
     import { migrateLegacyData } from "../services/migrate";
@@ -83,9 +89,9 @@
     let orgQuery = "";
     let mapQuery = "";
 
-    $: searchableView = ["home", "people", "orgs", "graph", "map"].includes(view);
+    $: searchableView = isSearchableView(view);
     $: topSearchValue = view === "home" ? homeQuery : view === "people" ? query : view === "orgs" ? orgQuery : view === "map" ? mapQuery : view === "graph" ? graphQuery : "";
-    $: topSearchPlaceholder = view === "home" ? "搜索联系人…" : view === "people" ? "搜索姓名、电话、邮箱、标签…" : view === "orgs" ? "搜索名称、类型、地址、备注…" : view === "map" ? "搜索姓名、地址、公司…" : "搜索联系人、组织…";
+    $: topSearchPlaceholder = getTopSearchPlaceholder(view);
 
     function setTopSearch(value: string) {
         if (view === "home") homeQuery = value;
@@ -170,17 +176,9 @@
     let ledgerError = "";
     let toasts: ToastMessage[] = [];
     let toastSeq = 0;
+    const toastTimers = new Set<number>();
     let reloadTimer = 0;
-
-    const titles: Record<WorkbenchView, string> = {
-        home: "首页",
-        people: "联系人",
-        graph: "关系图谱",
-        calendar: "日历",
-        map: "地图",
-        orgs: "组织",
-        settings: "设置",
-    };
+    let conflictRefreshTimer = 0;
 
     $: groups = [...new Set(contacts.map((contact) => contact.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
     $: homeResults = homeQuery.trim() ? contacts.filter((contact) => contactMatches(contact, homeQuery)).slice(0, 6) : [];
@@ -255,10 +253,14 @@
         window.clearTimeout(homeBlurTimer);
         window.clearTimeout(detectHintTimer);
         window.clearTimeout(backupTimer);
+        window.clearTimeout(conflictRefreshTimer);
+        for (const timer of toastTimers) window.clearTimeout(timer);
+        toastTimers.clear();
     });
 
     function setBootStatus(message: string) {
         bootStatus = message;
+        recordDiagnostic("boot", message);
     }
 
     function scheduleDetectionHint(message: string) {
@@ -269,6 +271,7 @@
     }
 
     async function boot() {
+        recordDiagnostic("boot:start");
         try {
             await migrateLegacyData(plugin);
             const prefs = await loadUiPreferences(plugin);
@@ -307,6 +310,7 @@
             await refresh();
         } catch (error) {
             fatal = error instanceof Error ? error.message : String(error);
+            recordDiagnostic("boot:error", fatal);
             settings = null;
         } finally {
             window.clearTimeout(detectHintTimer);
@@ -390,17 +394,15 @@
 
     function backupPayload(): BackupPayload | null {
         if (!settings) return null;
-        return {
-            version: 1,
-            savedAt: new Date().toISOString(),
+        return buildBackupPayload({
             settings,
             interactions: store,
-            organizations: { version: 1, organizations },
-            memberships: { version: 1, memberships },
+            organizations,
+            memberships,
             anniversaries: anniversaryStore,
             ledger: ledgerStore,
             homeGeo: homeGeoStore,
-        };
+        });
     }
 
     async function ensureBackupNow() {
@@ -475,9 +477,20 @@
     }
 
     function notify(text: string, kind: ToastKind = "info") {
+        if (kind === "error") recordDiagnostic("error", text);
+        if (kind === "error" && isStorageConflict(text)) {
+            window.clearTimeout(conflictRefreshTimer);
+            conflictRefreshTimer = window.setTimeout(() => {
+                void refresh().then(() => notify("已刷新其他窗口的最新数据，请重试刚才的操作", "info"));
+            }, 0);
+        }
         const id = ++toastSeq;
         toasts = [...toasts, { id, kind, text }];
-        setTimeout(() => { toasts = toasts.filter((toast) => toast.id !== id); }, 4200);
+        const timer = window.setTimeout(() => {
+            toastTimers.delete(timer);
+            toasts = toasts.filter((toast) => toast.id !== id);
+        }, 4200);
+        toastTimers.add(timer);
     }
 
     function navigate(next: WorkbenchView) {
@@ -996,20 +1009,6 @@
         calendarInteractionOpen = true;
     }
 
-    function interactionNoteWithoutMentions(text: string, contactName: string): string {
-        let value = text || "";
-        // 反链内容可能包含 @联系人 或块引用；互动已经绑定联系人，备注里无需重复。
-        value = value.replace(/\[@[^\]]*\]\([^)]*\)/g, "");
-        value = value.replace(/\(\([^)]*\)\)/g, "");
-        if (contactName) {
-            const escaped = contactName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            value = value.replace(new RegExp(`@\\s*${escaped}`, "g"), "");
-        }
-        value = value.replace(/@[\w\u4e00-\u9fa5·-]+/g, "");
-        value = value.replace(/\s{2,}/g, " ").trim();
-        return value;
-    }
-
     function openBacklinkInteraction(contact: Contact, detail: BacklinkDetail) {
         calendarInteractionDate = todayString();
         calendarInteractionPreselect = [contact.docId];
@@ -1255,18 +1254,12 @@
     }
 
     function exportVCard() {
-        if (!contacts.length) {
-            notify("还没有联系人可以导出", "info");
-            return;
-        }
-        downloadText(`人脉-${todayString()}.vcf`, contactsToVCard(contacts), "text/vcard;charset=utf-8");
+        if (!downloadVCard(contacts)) notify("还没有联系人可以导出", "info");
     }
 
     function exportJson() {
         if (!settings) return;
-        const payload = {
-            version: 1,
-            exportedAt: new Date().toISOString(),
+        downloadJsonExport({
             settings,
             contacts,
             organizations,
@@ -1274,8 +1267,7 @@
             interactions: store.events,
             anniversaries: anniversaryStore.anniversaries,
             ledger: ledgerStore.entries,
-        };
-        downloadText(`人脉备份-${todayString()}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+        });
     }
 
     async function wizardDone(next: ContactsSettings) {
@@ -1346,7 +1338,7 @@
         <main class="rm-main">
             <header class="rm-topbar">
                 <div class="rm-topbar-inner">
-                <h1 class="rm-page-title">{titles[view]}</h1>
+                <h1 class="rm-page-title">{VIEW_TITLES[view]}</h1>
                 {#if searchableView}
                     <div class="rm-topbar-search">
                         <div class="rm-search">

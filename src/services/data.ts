@@ -4,6 +4,7 @@ import type { ContactsSettings, Interaction, InteractionStore } from "../types";
 import { ID_PATTERN } from "../api/kernel";
 import { parseDateString, todayString } from "../domain/format";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 
 export const SETTINGS_FILE = "settings.json";
 export const INTERACTIONS_FILE = "interactions.json";
@@ -60,9 +61,11 @@ export function normalizeSettings(raw: unknown): ContactsSettings | null {
 export async function loadSettings(plugin: Plugin): Promise<ContactsSettings | null> {
     try {
         const raw = await plugin.loadData(SETTINGS_FILE);
-        const normalized = normalizeSettings(raw);
+        const migrated = migrateStoreValue("settings", raw, 1);
+        const normalized = normalizeSettings(migrated);
         return normalized ? recordStoreRevision(normalized, raw) : null;
-    } catch {
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return null;
     }
 }

@@ -251,6 +251,10 @@ const PHRASES: Record<string, string> = {
 
 
 Object.assign(PHRASES, {
+    "复制诊断信息": "Copy diagnostics",
+    "诊断信息已复制": "Diagnostics copied",
+});
+Object.assign(PHRASES, {
     "按名称": "By name",
     "最近添加": "Recently added",
     "正序": "Ascending",

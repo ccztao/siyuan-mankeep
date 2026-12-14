@@ -34,6 +34,11 @@ describe("sortContacts", () => {
         expect(asc).toEqual(["李四", "王五", "张三"]);
         expect(desc).toEqual([...asc].reverse());
     });
+    it("sorts common polyphonic surnames by surname reading", () => {
+        const zeng = contact({ itemId: "zeng", name: "曾小明" });
+        const zhang = contact({ itemId: "zhang", name: "张小明" });
+        expect(sortContacts([zhang, zeng], "name", "asc").map((x) => x.itemId)).toEqual(["zeng", "zhang"]);
+    });
     it("sorts recent by updatedAt", () => {
         const old = contact({ itemId: "old", name: "旧", updatedAt: 10 });
         const fresh = contact({ itemId: "fresh", name: "新", updatedAt: 100 });

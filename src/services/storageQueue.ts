@@ -3,6 +3,11 @@ import type { Plugin } from "siyuan";
 /** 串行化同一窗口内对同一份插件 JSON 的写入；可用时同时使用 Web Locks 跨标签页加锁。 */
 const queues = new Map<string, Promise<void>>();
 const REVISION = Symbol("mankeep.storeRevision");
+export const STORAGE_CONFLICT_MESSAGE = "数据已在其他窗口更新，请刷新后重试";
+
+export function isStorageConflict(error: unknown): boolean {
+    return (error instanceof Error ? error.message : String(error)).includes(STORAGE_CONFLICT_MESSAGE);
+}
 
 function stableStringify(value: unknown): string {
     if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
@@ -48,7 +53,7 @@ export async function withStoreSave<T extends object>(
         if (typeof base === "string") {
             const current = await plugin.loadData(file);
             if (stableStringify(current ?? null) !== base) {
-                throw new Error("数据已在其他窗口更新，请刷新后重试");
+                throw new Error(STORAGE_CONFLICT_MESSAGE);
             }
         }
         await write();

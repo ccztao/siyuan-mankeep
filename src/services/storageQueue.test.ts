@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enqueueStorageTask, recordStoreRevision, withStoreSave } from "./storageQueue";
+import { enqueueStorageTask, isStorageConflict, recordStoreRevision, withStoreSave } from "./storageQueue";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -37,5 +37,12 @@ describe("withStoreSave revision checks", () => {
         second.items.push("c");
         await expect(withStoreSave(plugin, "store.json", second, () => plugin.saveData("store.json", second))).rejects.toThrow("其他窗口");
         expect(JSON.parse(JSON.stringify(persisted))).toEqual({ version: 1, items: ["a", "b"] });
+    });
+});
+
+describe("isStorageConflict", () => {
+    it("recognizes stale-write errors only", () => {
+        expect(isStorageConflict(new Error("数据已在其他窗口更新，请刷新后重试"))).toBe(true);
+        expect(isStorageConflict(new Error("其他错误"))).toBe(false);
     });
 });

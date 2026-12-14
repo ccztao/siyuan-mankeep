@@ -23,6 +23,12 @@
 
 - 增加跨窗口写入版本检测：其他窗口修改过数据时提示刷新，不再静默覆盖。
 - 完善存储事务锁与冲突回归测试。
+- 备份数据快照构造提取为独立模块并增加测试。
+- 新增本地 Playwright 冒烟测试脚本（需运行中的思源实例）。
+- 数据导出逻辑提取为独立模块，启动超时清理和备份生成增加测试。
+- 修正启动超时语义：超时不再自动新建工作区，只有确认旧工作区不存在才初始化，并保留原有设置。
+- 移除 pinyin-pro，改用 Intl.Collator 与常见多音姓氏映射，构建体积明显减小。
+- 设置 → 关于 增加「复制诊断信息」，可复制最近启动步骤和错误，便于反馈问题。
 
 <details>
 <summary>查看历史版本</summary>
@@ -208,6 +214,9 @@ pnpm install
 pnpm dev       # 监听构建到 dev/
 pnpm build     # 生产构建到 dist/
 pnpm check     # TypeScript 类型检查
+pnpm test      # Vitest 单元测试
+pnpm e2e       # Playwright 本地冒烟（需运行中的思源，设置 SIYUAN_URL / SIYUAN_TOKEN / CHROME_PATH）
+pnpm verify    # check + test + build + package
 pnpm package   # 生成 package.zip
 ```
 

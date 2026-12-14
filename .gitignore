@@ -7,3 +7,5 @@ package.zip
 *.log
 .DS_Store
 coverage/
+
+bundle-report.json

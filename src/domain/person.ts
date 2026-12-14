@@ -4,7 +4,7 @@ import type { Contact, ContactDraft, FieldKey } from "../types";
 import { emailLooksValid, msToDate, titleError } from "./format";
 import { nextBirthday } from "./birthday";
 import { lunarToSolar } from "./lunar";
-import { pinyin } from "pinyin-pro";
+
 
 export function emptyDraft(): ContactDraft {
     return {
@@ -192,19 +192,17 @@ export function contactMatches(contact: Contact, query: string): boolean {
 }
 
 const nameCollator = new Intl.Collator("zh-Hans-CN", { sensitivity: "base", numeric: true });
-const pinyinCache = new Map<string, string>();
+// 常见多音姓氏的姓氏读音；其余字符交给 Intl.Collator 的拼音排序。
+const SURNAME_HOMOPHONES: Record<string, string> = {
+    曾: "增", 单: "山", 解: "谢", 仇: "求", 区: "欧", 查: "扎", 乐: "月",
+    燕: "烟", 盖: "葛", 尉迟: "玉迟", 澹台: "谈台", 长孙: "长松",
+};
 
 function pinyinKey(name: string): string {
-    const cached = pinyinCache.get(name);
-    if (cached !== undefined) return cached;
-    let key = name;
-    try {
-        key = pinyin(name, { toneType: "none", surname: "head", type: "array" }).join(" ");
-    } catch {
-        key = name;
+    for (const [surname, homophone] of Object.entries(SURNAME_HOMOPHONES)) {
+        if (name.startsWith(surname)) return `${homophone}${name.slice(surname.length)}`;
     }
-    pinyinCache.set(name, key);
-    return key;
+    return name;
 }
 
 export function sortContacts(contacts: Contact[], mode: "name" | "recent" | "birthday", direction: "asc" | "desc" = "asc"): Contact[] {

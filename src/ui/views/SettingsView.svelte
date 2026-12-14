@@ -1,9 +1,11 @@
 <script lang="ts">
+    import { onDestroy } from "svelte";
     import type { Contact, ContactsSettings } from "../../types";
     import type { WorkspaceHealth } from "../../services/workspace";
     import type { ContactCardFields, MapProvider, ThemeColor, UiLanguage } from "../../services/data";
     import Select from "../components/Select.svelte";
     import RegionPicker from "../components/RegionPicker.svelte";
+    import { getDiagnosticReport } from "../../services/diagnostics";
 
     export let settings: ContactsSettings;
     export let contacts: Contact[] = [];
@@ -65,6 +67,20 @@
             staleDays: Math.max(1, Math.floor(staleDays || 60)),
             birthdayWindowDays: Math.max(1, Math.floor(birthdayWindowDays || 30)),
         });
+    }
+
+    let diagnosticCopied = false;
+    let diagnosticTimer = 0;
+    onDestroy(() => window.clearTimeout(diagnosticTimer));
+    function copyDiagnostics() {
+        const text = getDiagnosticReport();
+        if (navigator.clipboard?.writeText) {
+            void navigator.clipboard.writeText(text).then(() => {
+                diagnosticCopied = true;
+                window.clearTimeout(diagnosticTimer);
+                diagnosticTimer = window.setTimeout(() => (diagnosticCopied = false), 2500);
+            }).catch(() => {});
+        }
     }
 
     async function renameNotebook() {
@@ -252,6 +268,10 @@
                 <dt>模型</dt><dd>一人一文档 + 原生数据库</dd>
             </dl>
             <p class="rm-hint">插件不发送遥测。</p>
+            <div class="rm-settings-actions" style="margin-top:8px">
+                <button class="rm-btn rm-btn-sm" type="button" on:click={copyDiagnostics}>复制诊断信息</button>
+            </div>
+            {#if diagnosticCopied}<span class="rm-hint">诊断信息已复制</span>{/if}
         </section>
     </div>
 </div>
