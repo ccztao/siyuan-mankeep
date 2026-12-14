@@ -19,8 +19,18 @@ jobs:
       - run: pnpm build
       - name: Prepare SiYuan test workspace
         run: |
-          mkdir -p siyuan-workspace/data/plugins/siyuan-mankeep
+          mkdir -p siyuan-workspace/data/plugins/siyuan-mankeep siyuan-workspace/data/storage/petal
           cp -R dist/. siyuan-workspace/data/plugins/siyuan-mankeep/
+          python3 - <<'PY'
+          import json
+          plugin = json.load(open("dist/plugin.json"))
+          json.dump([{
+              "name": plugin["name"], "displayName": plugin["displayName"]["default"], "version": plugin["version"],
+              "enabled": True, "incompatible": False, "disabledInPublish": False,
+              "userDisabledInPublish": False, "disallowInstall": False, "js": "", "css": "", "i18n": None,
+              "kernel": {"js": "", "existed": False, "incompatible": True},
+          }], open("siyuan-workspace/data/storage/petal/petals.json", "w"), ensure_ascii=False)
+          PY
           docker run -d --name siyuan -p 6806:6806 \
             -v "$PWD/siyuan-workspace:/siyuan/workspace" \
             -e SIYUAN_ACCESS_AUTH_CODE_BYPASS=true \
