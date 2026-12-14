@@ -10,10 +10,13 @@
     "check": "tsc --noEmit",
     "package": "node scripts/package.mjs",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "verify": "pnpm check && pnpm test && pnpm build && pnpm package"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@types/d3-force": "^3.0.10",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^24.0.0",
     "playwright-core": "^1.64.1",
@@ -26,11 +29,9 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.59.0",
-    "@types/d3-force": "^3.0.10",
     "china-area-data": "^5.0.1",
     "d3-force": "^3.0.0",
-    "leaflet": "^1.9.4",
-    "pinyin-pro": "^3.29.5"
+    "leaflet": "^1.9.4"
   },
   "author": "ccztao",
   "homepage": "https://github.com/ccztao/siyuan-mankeep",

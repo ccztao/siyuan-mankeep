@@ -1,0 +1,54 @@
+/**
+ * Local SiYuan smoke test. Requires a running SiYuan stage server:
+ *   SIYUAN_URL=http://127.0.0.1:6806 SIYUAN_TOKEN=... CHROME_PATH=/path/to/chrome pnpm e2e
+ */
+import { chromium } from "playwright-core";
+
+const base = process.env.SIYUAN_URL?.replace(/\/$/, "");
+const token = process.env.SIYUAN_TOKEN;
+if (!base || !token) {
+    console.error("Set SIYUAN_URL and SIYUAN_TOKEN before running the E2E smoke test.");
+    process.exit(2);
+}
+
+const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: ["--no-sandbox", "--disable-gpu"],
+});
+const page = await browser.newPage({
+    viewport: { width: 1500, height: 950 },
+    extraHTTPHeaders: token ? { Authorization: `Token ${token}` } : {},
+});
+const errors = [];
+page.on("pageerror", (error) => errors.push(error.message));
+
+try {
+    await page.goto(`${base}/stage/build/desktop/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForTimeout(5000);
+    const entry = page.locator('[data-topbar-entry*="siyuan-mankeep"]');
+    if (!(await entry.count())) throw new Error("Mankeep topbar entry not found (is the plugin enabled?)");
+    await entry.click();
+    await page.locator(".rm-root").first().waitFor({ timeout: 30000 });
+    // 空工作区首次打开：完成初始化向导，再检查主界面。
+    if (await page.locator(".rm-wizard").count()) {
+        await page.locator("#rm-notebook").fill("Mankeep");
+        await page.getByRole("button", { name: /初始化 Mankeep 工作区/ }).click();
+        await page.locator(".rm-root .rm-nav-item").first().waitFor({ timeout: 60000 });
+    } else {
+        await page.waitForTimeout(1200);
+    }
+    const nav = page.locator(".rm-root .rm-nav-item");
+    const count = await nav.count();
+    if (count < 7) throw new Error(`Expected 7 Mankeep views, found ${count}`);
+    for (let index = 0; index < 6; index += 1) {
+        await nav.nth(index).click();
+        await page.waitForTimeout(400);
+    }
+    const fatal = await page.locator(".rm-root .rm-error").allTextContents();
+    if (fatal.length) throw new Error(`Mankeep error state: ${fatal.join(" | ")}`);
+    if (errors.length) throw new Error(`Page errors: ${errors.join(" | ")}`);
+    console.log("Mankeep E2E smoke passed: 6 views opened without page errors.");
+} finally {
+    await browser.close();
+}
