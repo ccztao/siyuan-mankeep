@@ -21,7 +21,8 @@ const page = await browser.newPage({
     extraHTTPHeaders: token ? { Authorization: `Token ${token}` } : {},
 });
 const errors = [];
-page.on("pageerror", (error) => errors.push(error.message));
+page.on("pageerror", (error) => { errors.push(error.message); console.error("PAGE ERROR:", error.message); });
+page.on("console", (message) => { if (message.type() === "error") console.error("CONSOLE ERROR:", message.text()); });
 
 try {
     await page.goto(`${base}/stage/build/desktop/`, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -40,7 +41,8 @@ try {
         }, token);
         if (!result) throw new Error("Could not enable Mankeep in the test workspace");
         await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
-        await page.waitForTimeout(6000);
+        await page.waitForTimeout(10000);
+        console.log("After enabling plugin, entries:", await page.locator("[data-topbar-entry]").evaluateAll((els) => els.map((el) => el.getAttribute("data-topbar-entry"))).then((items) => items.slice(-12)));
     }
     if (!(await entry.count())) throw new Error("Mankeep topbar entry not found (is the plugin enabled?)");
     await entry.click();
