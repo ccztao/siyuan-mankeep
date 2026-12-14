@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enqueueStorageTask } from "./storageQueue";
+import { enqueueStorageTask, recordStoreRevision, withStoreSave } from "./storageQueue";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -23,5 +23,19 @@ describe("enqueueStorageTask", () => {
             enqueueStorageTask("b", async () => { events.push("b"); }),
         ]);
         expect(events.sort()).toEqual(["a", "b"]);
+    });
+});
+
+describe("withStoreSave revision checks", () => {
+    it("rejects stale writes when another window changed the store", async () => {
+        let persisted: unknown = { version: 1, items: ["a"] };
+        const plugin = { loadData: async () => persisted, saveData: async (_file: string, value: unknown) => { persisted = value; } } as any;
+        const first = recordStoreRevision({ version: 1, items: ["a"] }, persisted);
+        const second = recordStoreRevision({ version: 1, items: ["a"] }, persisted);
+        first.items.push("b");
+        await withStoreSave(plugin, "store.json", first, () => plugin.saveData("store.json", first));
+        second.items.push("c");
+        await expect(withStoreSave(plugin, "store.json", second, () => plugin.saveData("store.json", second))).rejects.toThrow("其他窗口");
+        expect(JSON.parse(JSON.stringify(persisted))).toEqual({ version: 1, items: ["a", "b"] });
     });
 });

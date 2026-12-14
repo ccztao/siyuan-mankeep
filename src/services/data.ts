@@ -3,7 +3,7 @@ import type { Plugin } from "siyuan";
 import type { ContactsSettings, Interaction, InteractionStore } from "../types";
 import { ID_PATTERN } from "../api/kernel";
 import { parseDateString, todayString } from "../domain/format";
-import { withStorageLock } from "./storageQueue";
+import { recordStoreRevision, withStoreSave } from "./storageQueue";
 
 export const SETTINGS_FILE = "settings.json";
 export const INTERACTIONS_FILE = "interactions.json";
@@ -59,14 +59,16 @@ export function normalizeSettings(raw: unknown): ContactsSettings | null {
 
 export async function loadSettings(plugin: Plugin): Promise<ContactsSettings | null> {
     try {
-        return normalizeSettings(await plugin.loadData(SETTINGS_FILE));
+        const raw = await plugin.loadData(SETTINGS_FILE);
+        const normalized = normalizeSettings(raw);
+        return normalized ? recordStoreRevision(normalized, raw) : null;
     } catch {
         return null;
     }
 }
 
 export async function saveSettings(plugin: Plugin, settings: ContactsSettings): Promise<void> {
-    await withStorageLock(SETTINGS_FILE, async () => {
+    await withStoreSave(plugin, SETTINGS_FILE, settings, async () => {
         const result = await plugin.saveData(SETTINGS_FILE, settings);
         if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
             throw new Error("设置保存失败");
@@ -115,14 +117,15 @@ export function normalizeInteractionStore(raw: unknown): InteractionStore {
 
 export async function loadInteractions(plugin: Plugin): Promise<InteractionStore> {
     try {
-        return normalizeInteractionStore(await plugin.loadData(INTERACTIONS_FILE));
+        const raw = await plugin.loadData(INTERACTIONS_FILE);
+        return recordStoreRevision(normalizeInteractionStore(raw), raw);
     } catch {
         return emptyInteractionStore();
     }
 }
 
 export async function saveInteractions(plugin: Plugin, store: InteractionStore): Promise<void> {
-    await withStorageLock(INTERACTIONS_FILE, async () => {
+    await withStoreSave(plugin, INTERACTIONS_FILE, store, async () => {
         const result = await plugin.saveData(INTERACTIONS_FILE, store);
         if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
             throw new Error("互动记录保存失败");
@@ -195,7 +198,8 @@ export function normalizeUiPreferences(raw: unknown): UiPreferences {
 
 export async function loadUiPreferences(plugin: Plugin): Promise<UiPreferences> {
     try {
-        return normalizeUiPreferences(await plugin.loadData(UI_FILE));
+        const raw = await plugin.loadData(UI_FILE);
+        return recordStoreRevision(normalizeUiPreferences(raw), raw);
     } catch {
         return { view: "cards", sort: "name", direction: "asc", theme: "blue", mapProvider: "amap", language: "zh", cardFields: { ...DEFAULT_CARD_FIELDS } };
     }
@@ -203,7 +207,7 @@ export async function loadUiPreferences(plugin: Plugin): Promise<UiPreferences> 
 
 export async function saveUiPreferences(plugin: Plugin, prefs: UiPreferences): Promise<void> {
     try {
-        await withStorageLock(UI_FILE, () => plugin.saveData(UI_FILE, prefs));
+        await withStoreSave(plugin, UI_FILE, prefs, () => plugin.saveData(UI_FILE, prefs));
     } catch {
         /* 偏好保存失败不影响主流程 */
     }

@@ -1,5 +1,5 @@
 import type { Plugin } from "siyuan";
-import { withStorageLock } from "./storageQueue";
+import { recordStoreRevision, withStoreSave } from "./storageQueue";
 
 const FILE = "contact-photos.json";
 
@@ -13,12 +13,12 @@ export async function loadContactPhotos(plugin: Plugin): Promise<ContactPhotoSto
         for (const [docId, value] of Object.entries(raw as Record<string, unknown>)) {
             if (typeof docId === "string" && typeof value === "string" && value.startsWith("data:image/")) result[docId] = value;
         }
-        return result;
+        return recordStoreRevision(result, raw);
     } catch {
         return {};
     }
 }
 
 export async function saveContactPhotos(plugin: Plugin, store: ContactPhotoStore): Promise<void> {
-    await withStorageLock(FILE, () => plugin.saveData(FILE, store));
+    await withStoreSave(plugin, FILE, store, () => plugin.saveData(FILE, store));
 }

@@ -4,7 +4,7 @@
  * 当前主组织名称，方便在原生数据库里直接看到归属。组织经历才是完整的多组织历史。
  */
 import type { Plugin } from "siyuan";
-import { withStorageLock } from "./storageQueue";
+import { recordStoreRevision, withStoreSave } from "./storageQueue";
 import type {
     Contact, ContactsSettings, MembershipStore, OrgKind, OrgMembership, OrgMembershipStatus,
     Organization, OrganizationInput, OrganizationStore,
@@ -116,14 +116,15 @@ export function normalizeOrganizationStore(raw: unknown): OrganizationStore {
 
 export async function loadOrganizationStore(plugin: Plugin): Promise<OrganizationStore> {
     try {
-        return normalizeOrganizationStore(await plugin.loadData(ORGANIZATIONS_FILE));
+        const raw = await plugin.loadData(ORGANIZATIONS_FILE);
+        return recordStoreRevision(normalizeOrganizationStore(raw), raw);
     } catch {
         return { version: 1, organizations: [] };
     }
 }
 
 export async function saveOrganizationStore(plugin: Plugin, store: OrganizationStore): Promise<void> {
-    await withStorageLock(ORGANIZATIONS_FILE, async () => {
+    await withStoreSave(plugin, ORGANIZATIONS_FILE, store, async () => {
         const result = await plugin.saveData(ORGANIZATIONS_FILE, store);
         if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
             throw new Error("组织档案保存失败");
@@ -307,14 +308,15 @@ export function normalizeMembershipStore(raw: unknown): MembershipStore {
 
 export async function loadMembershipStore(plugin: Plugin): Promise<MembershipStore> {
     try {
-        return normalizeMembershipStore(await plugin.loadData(MEMBERSHIPS_FILE));
+        const raw = await plugin.loadData(MEMBERSHIPS_FILE);
+        return recordStoreRevision(normalizeMembershipStore(raw), raw);
     } catch {
         return { version: 1, memberships: [] };
     }
 }
 
 export async function saveMembershipStore(plugin: Plugin, store: MembershipStore): Promise<void> {
-    await withStorageLock(MEMBERSHIPS_FILE, async () => {
+    await withStoreSave(plugin, MEMBERSHIPS_FILE, store, async () => {
         const result = await plugin.saveData(MEMBERSHIPS_FILE, store);
         if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
             throw new Error("组织经历保存失败");

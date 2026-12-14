@@ -16,6 +16,14 @@ Local-first · native database · four themes · exportable and recoverable · n
 
 ## Recent fixes
 
+### 1.0.5
+
+- Added cross-window revision checks: stale writes now ask for a refresh instead of silently overwriting.
+- Expanded storage transaction locking and conflict regression tests.
+
+<details>
+<summary>View previous versions</summary>
+
 ### 1.0.4
 
 - Added Vitest unit tests and GitHub Actions CI.
@@ -23,9 +31,6 @@ Local-first · native database · four themes · exportable and recoverable · n
 - Added keyboard navigation to the custom select (arrows, Home / End, Enter, Escape).
 - Extracted workspace startup detection into its own module.
 - Updated the four-theme showcase image and shipped CHANGELOG with the package.
-
-<details>
-<summary>View previous versions</summary>
 
 ### 1.0.3
 
