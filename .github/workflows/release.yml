@@ -36,7 +36,7 @@ jobs:
         run: |
           TAG="${{ github.ref_name }}"
           VERSION="${TAG#v}"
-          PREV=$(gh release list --limit 1 --json tagName -q '.[0].tagName' || true)
+          PREV=$(gh release list --limit 30 --json tagName -q '.[].tagName' | grep -vx "$TAG" | head -1 || true)
           python3 - "$VERSION" "$TAG" "$PREV" <<'PY'
           import re, sys
           version, tag, prev = sys.argv[1:4]
