@@ -30,7 +30,31 @@ jobs:
             exit 1
           fi
           test -f dist/CHANGELOG.md
+      - name: Build release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          VERSION="${TAG#v}"
+          PREV=$(gh release list --limit 1 --json tagName -q '.[0].tagName' || true)
+          python3 - "$VERSION" "$TAG" "$PREV" <<'PY'
+          import re, sys
+          version, tag, prev = sys.argv[1:4]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          match = re.search(r"^## " + re.escape(version) + r"\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          notes = f"Mankeep {version}\n\n" + (match.group(1).strip() if match else "<write release notes>")
+          if prev:
+              notes += f"\n\nFull Changelog: https://github.com/ccztao/siyuan-mankeep/compare/{prev}...{tag}"
+          open("release-notes.md", "w", encoding="utf-8").write(notes + "\n")
+          PY
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" package.zip --title "${{ github.ref_name }}" --generate-notes --verify-tag
+        run: |
+          TAG="${{ github.ref_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" package.zip --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" package.zip --title "$TAG" --notes-file release-notes.md --verify-tag
+          fi
