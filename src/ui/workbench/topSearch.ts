@@ -13,3 +13,14 @@ export function topSearchPlaceholder(view: WorkbenchView): string {
     if (view === "map") return "搜索姓名、地址、公司…";
     return "搜索联系人、组织…";
 }
+
+export interface TopSearchState { home: string; people: string; orgs: string; graph: string; map: string }
+
+export function topSearchValue(view: WorkbenchView, state: TopSearchState): string {
+    if (view === "home") return state.home;
+    if (view === "people") return state.people;
+    if (view === "orgs") return state.orgs;
+    if (view === "map") return state.map;
+    if (view === "graph") return state.graph;
+    return "";
+}

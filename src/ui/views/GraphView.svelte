@@ -543,7 +543,21 @@
         }) };
     }
 
-    $: graph = build(viewData.contacts, viewData.organizations, viewData.memberships, tick, selfDocId);
+    let graphCache: { key: string; value: ReturnType<typeof build> } | null = null;
+    function buildCached(contacts: Contact[], organizations: Organization[], memberships: OrgMembership[], seed: number, selfDocId: string) {
+        const key = JSON.stringify([
+            contacts.map((contact) => [contact.docId, contact.name, contact.group, contact.relatedItemIds]),
+            organizations.map((org) => [org.id, org.name, org.shortName, org.type]),
+            memberships.map((membership) => [membership.orgId, membership.personDocId, membership.status]),
+            seed,
+            selfDocId,
+        ]);
+        if (graphCache?.key === key) return graphCache.value;
+        const value = build(contacts, organizations, memberships, seed, selfDocId);
+        graphCache = { key, value };
+        return value;
+    }
+    $: graph = buildCached(viewData.contacts, viewData.organizations, viewData.memberships, tick, selfDocId);
     $: orderedEdges = [...graph.edges].sort((a, b) => {
         const rank = (edge: Edge) => edge.kind === "relation" ? 2 : isActiveStatus(edge.status ?? "current") ? 1 : 0;
         return rank(a) - rank(b);

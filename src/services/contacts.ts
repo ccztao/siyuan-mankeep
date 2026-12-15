@@ -7,7 +7,7 @@ import {
 import {
     createDocWithMd, findDocsByName, flushTransaction, querySql, removeDocById, renameDocById, type KernelDoc,
 } from "../api/kernel";
-import { contactFromRow, draftToCells, invertFieldMap, validateDraft } from "../domain/person";
+import { contactFromRow, contactToDraft, draftToCells, invertFieldMap, validateDraft } from "../domain/person";
 import { titleError } from "../domain/format";
 import { HOST_DOC_TITLE, storageDocPath, storagePrefix } from "./workspace";
 
@@ -71,16 +71,21 @@ export async function previewName(settings: ContactsSettings, name: string): Pro
     return docs.filter((doc) => doc.content !== HOST_DOC_TITLE && (!prefix || (doc.hpath ?? "").startsWith(`${prefix}/`)));
 }
 
-async function writeCells(settings: ContactsSettings, itemId: string, draft: ContactDraft): Promise<string[]> {
-    const cells = draftToCells(draft, settings.fieldMap);
+async function writeCells(settings: ContactsSettings, itemId: string, draft: ContactDraft, previous?: Contact): Promise<string[]> {
+    let cells = draftToCells(draft, settings.fieldMap);
+    if (previous) {
+        const before = new Map(draftToCells(contactToDraft(previous), settings.fieldMap).map((cell) => [cell.keyId, JSON.stringify(cell.value)]));
+        cells = cells.filter((cell) => before.get(cell.keyId) !== JSON.stringify(cell.value));
+    }
     const errors: string[] = [];
-    for (const cell of cells) {
+    // 每个单元格互相独立；并行发送可避免 NAS/远程网页端为每个字段承担一次串行 RTT。
+    await Promise.all(cells.map(async (cell) => {
         try {
             await setCell(settings.avId, cell.keyId, itemId, cell.value);
         } catch (error) {
             errors.push(error instanceof Error ? error.message : String(error));
         }
-    }
+    }));
     await flushTransaction();
     return errors;
 }
@@ -123,7 +128,7 @@ export async function updateContact(settings: ContactsSettings, contact: Contact
         if (problem) throw new Error(problem);
         await renameDocById(contact.docId, name);
     }
-    const writeErrors = await writeCells(settings, contact.itemId, { ...draft, name });
+    const writeErrors = await writeCells(settings, contact.itemId, { ...draft, name }, contact);
     if (writeErrors.length) throw new Error(`部分资料未保存：${writeErrors[0]}`);
     let contacts = await loadContacts(settings);
     let updated = contacts.find((item) => item.itemId === contact.itemId);

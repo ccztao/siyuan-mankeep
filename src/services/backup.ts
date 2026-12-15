@@ -36,13 +36,23 @@ function backupMarkdown(payload: BackupPayload): string {
     ].join("\n");
 }
 
-function parseBackup(text: string): BackupPayload | null {
+export function isBackupPayloadShape(value: unknown): value is BackupPayload {
+    if (!value || typeof value !== "object") return false;
+    const record = value as Record<string, unknown>;
+    return Boolean(record.settings && typeof record.settings === "object" && !Array.isArray(record.settings));
+}
+
+export function backupSummary(payload: BackupPayload): string {
+    return `${payload.interactions.events.length} 条互动 · ${payload.organizations.organizations.length} 个组织 · ${payload.memberships.memberships.length} 段经历 · ${payload.anniversaries.anniversaries.length} 个纪念日 · ${payload.ledger.entries.length} 条账单`;
+}
+
+export function parseBackup(text: string): BackupPayload | null {
     const match = text.match(/```json\s*([\s\S]*?)```/i) ?? text.match(/```\s*([\s\S]*?)```/);
     if (!match) return null;
     try {
         const raw = JSON.parse(match[1]) as Partial<BackupPayload>;
         if (!raw || typeof raw !== "object") return null;
-        return {
+        const payload: BackupPayload = {
             version: 1,
             savedAt: typeof raw.savedAt === "string" ? raw.savedAt : "",
             settings: raw.settings as ContactsSettings,
@@ -53,6 +63,7 @@ function parseBackup(text: string): BackupPayload | null {
             ledger: normalizeLedgerStore(raw.ledger),
             homeGeo: normalizeHomeGeo(raw.homeGeo),
         };
+        return isBackupPayloadShape(payload) ? payload : null;
     } catch {
         return null;
     }

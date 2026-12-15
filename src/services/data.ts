@@ -121,8 +121,10 @@ export function normalizeInteractionStore(raw: unknown): InteractionStore {
 export async function loadInteractions(plugin: Plugin): Promise<InteractionStore> {
     try {
         const raw = await plugin.loadData(INTERACTIONS_FILE);
-        return recordStoreRevision(normalizeInteractionStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("interactions", raw, 1);
+        return recordStoreRevision(normalizeInteractionStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return emptyInteractionStore();
     }
 }

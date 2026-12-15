@@ -20,7 +20,6 @@
     export let sortDirection: "asc" | "desc" = "asc";
     export let selectedItemId = "";
     export let selfDocId = "";
-    export let onQueryChange: (value: string) => void = () => {};
     export let onGroupChange: (value: string) => void = () => {};
     export let onSortChange: (value: "name" | "recent" | "birthday") => void = () => {};
     export let onSortDirectionChange: (value: "asc" | "desc") => void = () => {};
@@ -145,7 +144,7 @@
                 </thead>
                 <tbody>
                     {#each pageContacts as contact (contact.itemId)}
-                        <tr class={selectedItemId === contact.itemId ? "selected" : ""} on:click={() => onOpen(contact)}>
+                        <tr role="button" tabindex="0" class={selectedItemId === contact.itemId ? "selected" : ""} on:click={() => onOpen(contact)} on:keydown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(contact); } }}>
                             <td>
                                 <div class="rm-cell-name">
                                     <Avatar name={contact.name} group={contact.group} photo={contact.photo} size="sm" />
@@ -224,7 +223,7 @@
 
     {#if backlinkContact}
         <div class="rm-modal-backdrop rm-backlink-backdrop" role="presentation" on:click={() => (backlinkContact = null)}>
-            <div class="rm-modal" role="dialog" aria-modal="true" aria-label="反链来源" on:click|stopPropagation>
+            <div class="rm-modal" role="dialog" tabindex="-1" aria-modal="true" aria-label="反链来源" on:click|stopPropagation on:keydown|stopPropagation>
                 <div class="rm-modal-head">
                     <div>
                         <h2>反链来源</h2>

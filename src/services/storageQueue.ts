@@ -23,6 +23,12 @@ export function recordStoreRevision<T extends object>(store: T, raw: unknown): T
     return store;
 }
 
+/** 回滚等受控操作：忘记加载时指纹，避免用恢复前的版本触发冲突检查。 */
+export function forgetStoreRevision<T extends object>(store: T): T {
+    delete (store as Record<PropertyKey, unknown>)[REVISION];
+    return store;
+}
+
 export function enqueueStorageTask<T>(key: string, task: () => Promise<T>): Promise<T> {
     const previous = queues.get(key) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(task);

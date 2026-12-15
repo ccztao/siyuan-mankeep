@@ -4,6 +4,7 @@
  */
 import type { Plugin } from "siyuan";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 import type { Interaction } from "../types";
 import { appendBlock, getChildBlocks, updateBlockMarkdown } from "../api/kernel";
 import { kindLabel } from "./interactions";
@@ -14,6 +15,16 @@ const HEADING = "往来记录";
 interface SectionRef {
     headingId?: string;
     listId?: string;
+    contentHash?: string;
+}
+
+function contentHash(text: string): string {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i += 1) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
 }
 
 interface DocStore {
@@ -36,7 +47,8 @@ function normalizeStore(raw: unknown): DocStore {
             const record = ref as Record<string, unknown>;
             const headingId = typeof record.headingId === "string" ? record.headingId : undefined;
             const listId = typeof record.listId === "string" ? record.listId : undefined;
-            if (headingId || listId) docs[docId] = { headingId, listId };
+            const contentHashValue = typeof record.contentHash === "string" ? record.contentHash : undefined;
+            if (headingId || listId) docs[docId] = { headingId, listId, contentHash: contentHashValue };
         }
     }
     return { version: 1, docs };
@@ -45,8 +57,10 @@ function normalizeStore(raw: unknown): DocStore {
 async function loadStore(plugin: Plugin): Promise<DocStore> {
     try {
         const raw = await plugin.loadData(FILE);
-        return recordStoreRevision(normalizeStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("interactionDocs", raw, 1);
+        return recordStoreRevision(normalizeStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, docs: {} };
     }
 }
@@ -124,10 +138,17 @@ export async function syncInteractionDoc(plugin: Plugin, docId: string, allEvent
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
     const store = await loadStore(plugin);
     let ref = store.docs[docId] ?? {};
+    const markdown = listMarkdown(events);
+    const digest = contentHash(markdown);
+    // 打开联系人/组织不应每次重写人物文档：内容未变时直接跳过内核写入。
+    if (ref.listId && ref.contentHash === digest) return;
     try {
         if (ref.listId) {
             try {
-                await updateBlockMarkdown(ref.listId, listMarkdown(events));
+                await updateBlockMarkdown(ref.listId, markdown);
+                ref.contentHash = digest;
+                store.docs[docId] = ref;
+                await saveStore(plugin, store);
                 return;
             } catch {
                 // 块可能被用户删除；重新发现或创建。
@@ -136,7 +157,8 @@ export async function syncInteractionDoc(plugin: Plugin, docId: string, allEvent
         }
         ref = await ensureSection(plugin, docId, ref);
         if (!ref.listId) return;
-        await updateBlockMarkdown(ref.listId, listMarkdown(events));
+        await updateBlockMarkdown(ref.listId, markdown);
+        ref.contentHash = digest;
         store.docs[docId] = ref;
         await saveStore(plugin, store);
     } catch {

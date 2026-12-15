@@ -157,7 +157,7 @@
                             </button>
                         {/if}
                         {#each recentGroups as group (group.id)}
-                            <div class="rm-calendar-event recent rm-calendar-event-group" title={`${group.note || "互动记录"}${group.location ? ` · ${group.location}` : ""}：${group.contacts.map((contact) => contact.name).join("、")}`} on:click|stopPropagation>
+                            <div class="rm-calendar-event recent rm-calendar-event-group" role="group" title={`${group.note || "互动记录"}${group.location ? ` · ${group.location}` : ""}：${group.contacts.map((contact) => contact.name).join("、")}`} on:click|stopPropagation on:keydown|stopPropagation>
                                 <MessageCircle size={11} strokeWidth={1.8} />
                                 <span class="rm-calendar-event-names">
                                     {#each group.contacts as contact (contact.docId)}

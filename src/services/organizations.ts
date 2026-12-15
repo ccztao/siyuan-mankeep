@@ -5,6 +5,7 @@
  */
 import type { Plugin } from "siyuan";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 import type {
     Contact, ContactsSettings, MembershipStore, OrgKind, OrgMembership, OrgMembershipStatus,
     Organization, OrganizationInput, OrganizationStore,
@@ -117,8 +118,10 @@ export function normalizeOrganizationStore(raw: unknown): OrganizationStore {
 export async function loadOrganizationStore(plugin: Plugin): Promise<OrganizationStore> {
     try {
         const raw = await plugin.loadData(ORGANIZATIONS_FILE);
-        return recordStoreRevision(normalizeOrganizationStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("organizations", raw, 1);
+        return recordStoreRevision(normalizeOrganizationStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, organizations: [] };
     }
 }
@@ -309,8 +312,10 @@ export function normalizeMembershipStore(raw: unknown): MembershipStore {
 export async function loadMembershipStore(plugin: Plugin): Promise<MembershipStore> {
     try {
         const raw = await plugin.loadData(MEMBERSHIPS_FILE);
-        return recordStoreRevision(normalizeMembershipStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("memberships", raw, 1);
+        return recordStoreRevision(normalizeMembershipStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, memberships: [] };
     }
 }
@@ -477,18 +482,23 @@ export async function reconcilePrimaryOrgs(
     const keyId = settings.fieldMap.org;
     if (!keyId) return 0;
     const byId = new Map(organizations.map((org) => [org.id, org]));
-    let changed = 0;
+    const byPerson = new Map<string, OrgMembership[]>();
+    for (const membership of memberships) {
+        const list = byPerson.get(membership.personDocId);
+        if (list) list.push(membership); else byPerson.set(membership.personDocId, [membership]);
+    }
+    const updates: Array<{ itemId: string; name: string }> = [];
     for (const contact of contacts) {
-        const list = memberships.filter((membership) => membership.personDocId === contact.docId);
+        const list = byPerson.get(contact.docId) ?? [];
         if (!list.length && !options.clearUnlinked) continue; // 保留旧数据，等迁移完成
         const primary = primaryOrgForPerson(list, organizations);
         const name = primary ? byId.get(primary.id)?.name ?? "" : "";
         if (contact.org.trim() === name) continue;
-        await setCell(settings.avId, keyId, contact.itemId, { text: { content: name } });
-        changed += 1;
+        updates.push({ itemId: contact.itemId, name });
     }
-    if (changed) await flushTransaction();
-    return changed;
+    await Promise.all(updates.map((update) => setCell(settings.avId, keyId, update.itemId, { text: { content: update.name } })));
+    if (updates.length) await flushTransaction();
+    return updates.length;
 }
 
 export function membershipDateText(membership: OrgMembership): string {

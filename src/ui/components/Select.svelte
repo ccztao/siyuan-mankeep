@@ -148,7 +148,6 @@
         aria-haspopup="listbox"
         aria-controls={menuId}
         aria-expanded={open}
-        aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         aria-label={ariaLabel}
         {disabled}
         on:click|stopPropagation={toggle}
@@ -158,7 +157,7 @@
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     {#if open}
-        <div class="rm-custom-select-menu" id={menuId} class:align-right={alignRight} class:align-up={alignUp} role="listbox" on:click|stopPropagation on:keydown|stopPropagation={onMenuKeydown}>
+        <div class="rm-custom-select-menu" id={menuId} tabindex="-1" class:align-right={alignRight} class:align-up={alignUp} role="listbox" aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined} on:click|stopPropagation on:keydown|stopPropagation={onMenuKeydown}>
             {#if searchable}
                 <input class="rm-custom-select-search" bind:this={searchInput} bind:value={search} placeholder={searchPlaceholder} on:click|stopPropagation on:input={() => (activeIndex = firstEnabledIndex(visibleOptions))} on:keydown|stopPropagation={onMenuKeydown} />
             {/if}

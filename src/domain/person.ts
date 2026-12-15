@@ -181,14 +181,21 @@ export function draftToCells(draft: ContactDraft, fieldMap: Record<FieldKey, str
     return cells;
 }
 
+const searchIndexCache = new WeakMap<Contact, string>();
+
 export function contactMatches(contact: Contact, query: string): boolean {
     const value = query.trim().toLowerCase();
     if (!value) return true;
-    return [
-        contact.name, contact.englishName, contact.phone, contact.email, contact.wechat,
-        contact.org, contact.title, contact.relationship, contact.address, contact.city, contact.nativePlace, contact.hobbies,
-        contact.financial, contact.carPlate, contact.carBrand, contact.taboos, contact.note, contact.group, ...contact.tags,
-    ].some((field) => field.toLowerCase().includes(value));
+    let haystack = searchIndexCache.get(contact);
+    if (haystack === undefined) {
+        haystack = [
+            contact.name, contact.englishName, contact.phone, contact.email, contact.wechat,
+            contact.org, contact.title, contact.relationship, contact.address, contact.city, contact.nativePlace, contact.hobbies,
+            contact.financial, contact.carPlate, contact.carBrand, contact.taboos, contact.note, contact.group, ...contact.tags,
+        ].join("\u0000").toLowerCase();
+        searchIndexCache.set(contact, haystack);
+    }
+    return haystack.includes(value);
 }
 
 const nameCollator = new Intl.Collator("zh-Hans-CN", { sensitivity: "base", numeric: true });

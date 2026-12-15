@@ -1,6 +1,7 @@
 /** 联系人纪念日：每年按同月同日重复，保存在插件私有 JSON。 */
 import type { Plugin } from "siyuan";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 import type { Anniversary, AnniversaryStore, Contact } from "../types";
 import { dateToString, daysBetween, parseDateString, todayString } from "../domain/format";
 
@@ -53,8 +54,10 @@ export function normalizeAnniversaryStore(raw: unknown): AnniversaryStore {
 export async function loadAnniversaryStore(plugin: Plugin): Promise<AnniversaryStore> {
     try {
         const raw = await plugin.loadData(ANNIVERSARIES_FILE);
-        return recordStoreRevision(normalizeAnniversaryStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("anniversaries", raw, 1);
+        return recordStoreRevision(normalizeAnniversaryStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, anniversaries: [] };
     }
 }

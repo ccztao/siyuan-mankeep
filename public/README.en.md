@@ -6,7 +6,7 @@ Manage contacts, relationships, organization history, birthdays, interactions an
 
 **One person, one document. Structured data lives in a native SiYuan database.**
 
-Local-first · native database · four themes · exportable and recoverable · no telemetry
+Local-first · native database · exportable and recoverable · no telemetry
 
 ## Why Mankeep
 
@@ -14,106 +14,16 @@ Local-first · native database · four themes · exportable and recoverable · n
 - **Relationships you can see**: related people, schools, companies, groups and dated experience become a relationship graph with focus, search, privacy mode and PNG export.
 - **Data that survives**: interactions, anniversaries, ledgers, organization records and logos are mirrored into a normal SiYuan document named `人脉数据备份` (Contacts Backup). If you keep the person documents, contacts database and backup document, the business data can be restored after reinstalling.
 
-## Recent fixes
+## Recent updates
 
-### 1.1.0
+### 1.1.1
 
-- Added JSON store schema version guards and migration foundations.
-- Added copyable startup diagnostics for troubleshooting.
-- Continued splitting Workbench: startup detection, backup snapshots, exports, topbar search, interaction notes and view titles.
-- Removed pinyin-pro in favor of Intl.Collator plus polyphonic-surname homophone mapping; index.js about 910 KB → 623 KB, gzip about 348 KB → 206 KB.
-- Fixed startup-timeout semantics and preserved user preferences on reinitialization; stale-write conflicts now auto-refresh.
-- Hardened packaging: reject dotfiles and verify required files and version consistency.
-- Added a local E2E smoke script and CI workflow.
+- Improved NAS web and large-data experience: search indexing and debounce, parallel loading, graph layout caching, and only writing changed contact fields.
+- Safer restore: validate the backup, show a summary, and roll back using a safety snapshot on failure.
+- Added schema version guards across all JSON stores; diagnostics now persist across reloads.
+- Keyboard accessibility: modal focus trap, keyboard-openable contact rows, and dropdown ARIA fixes.
 
-<details>
-<summary>View previous versions</summary>
-
-### 1.0.5
-
-- Added cross-window revision checks: stale writes now ask for a refresh instead of silently overwriting.
-- Expanded storage transaction locking and conflict regression tests.
-
-### 1.0.4
-
-- Added Vitest unit tests and GitHub Actions CI.
-- Added JSON storage queues and Web Locks; refresh requests are queued instead of dropped.
-- Added keyboard navigation to the custom select (arrows, Home / End, Enter, Escape).
-- Extracted workspace startup detection into its own module.
-- Updated the four-theme showcase image and shipped CHANGELOG with the package.
-
-### 1.0.3
-
-- Fixed bottom navigation covering content on mobile with the default theme.
-- Fixed the Neo theme not being full screen and missing the close button on mobile.
-
-### 1.0.2
-
-- Fixed coordinates being cleared automatically while editing an address.
-- Coordinates are kept after address changes and are removed only by Clear coordinates.
-- Stale coordinates are kept but not used for the old address; pick or paste a new point to update.
-- Fixed the top toolbar jumping in height when switching to Calendar.
-
-### 1.0.1
-
-- Fixed the startup status text not being rendered.
-- Startup now shows host-document lookup, workspace initialization, database and field preparation.
-- If the old host document or old data is not found within 10 seconds, a new workspace is created.
-- Initialization then proceeds at the computer's own speed without a fixed 10-second cutoff.
-- Normal opens check the old workspace silently; status is shown only when the check is slow or fails.
-
-### 1.0.0
-
-- First open-source release under the MIT License.
-- Source, README, screenshots and releases now live in `ccztao/siyuan-mankeep`.
-- Organization sorting, map scope, search and dropdown behavior remain stable.
-- Fixed a startup hang after uninstalling and deleting the notebook, then reinstalling; startup now shows host-document lookup and initialization progress.
-
-### 0.59.7
-
-- Organizations can sort by name or recently added, with ascending / descending direction.
-- Removed province / city / district filtering from Organizations.
-- Removed the duplicate search field from the Graph page.
-- Removed the workspace migration entry.
-
-### 0.59.6
-
-- Replaced map province filters with All / Default area scope modes.
-- Added a Default area setting (city or district) for map focus.
-- Organization names on the map now open organization details.
-- Home and office addresses accept pasted longitude/latitude.
-- Removed the redundant missing-coordinate hint.
-
-### 0.59.5
-
-- Home, Contacts, Organizations, Graph and Map share one fixed top-bar search field.
-- The Graph "By organization" dropdown can search full or short organization names.
-
-### 0.59.4
-
-- Fixed multiple dropdowns opening at once, menus clipped by the window, and wrapped options.
-- Fixed the truncated "Province" label.
-- Home columns are equal height with aligned bottoms.
-- Sidebar subtitle changed from MANKEEP to 人脉管理.
-
-### 0.59.3
-
-- Removed province/city/district filters from Contacts; use group and recent-interaction filters instead.
-- Recent interaction filter supports 7 / 30 / 90 days and never interacted.
-- Upcoming birthdays and anniversaries now sit side by side on Home.
-- Home columns are equal height with aligned bottoms.
-- Unified top-bar search position across main pages
-- Searchable organization dropdown in the graph
-- The map stays visible, fits the current filter, and shows coordinate coverage
-- Custom floating dropdowns replace native selects across filters and forms.
-
-### 0.59.2
-
-- **Fixed the blank screen after uninstalling and reinstalling**: Mankeep now verifies that the notebook, host document and database referenced by its settings still exist. If they were deleted or moved, it rediscovers or rebuilds them from the original notebook name, so clearing the plugin data directory is no longer required.
-- If automatic recovery fails, the initialization wizard is shown instead of a blank page.
-- Recovery never deletes person documents, the contacts database or the Contacts Backup document.
-
-</details>
+See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 
 ## Features
 
@@ -225,6 +135,12 @@ To restore:
 Theme preferences are not included in the backup. If the backup document is also deleted, private plugin data cannot be recovered.
 
 After reinstalling, if the original workspace was moved or removed, Mankeep rediscovers or rebuilds the host document and database; if that fails, the initialization wizard is shown.
+
+## Privacy and network
+
+This plugin contains no analytics, tracking or error-reporting service and never uploads contact data automatically.
+
+Address search and map features request third-party services such as OpenStreetMap, Nominatim, Photon or Amap when you use them. Those requests may include the searched address, coordinates or Amap key, but never your contact list or settings.
 
 ## Known limitations
 

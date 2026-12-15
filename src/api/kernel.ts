@@ -1,3 +1,4 @@
+import { recordDiagnostic } from "../services/diagnostics";
 /**
  * 思源内核 HTTP 封装。
  * 所有请求集中在这里：统一检查 code、统一超时提示，避免 UI 直接拼端点。
@@ -94,9 +95,15 @@ export async function kernelPost<T = unknown>(route: string, body: Record<string
     const attempts = RETRYABLE_ROUTES.has(route) ? 3 : 1;
     let lastError: unknown;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const startedAt = performance.now();
         try {
-            return await requestOnce<T>(route, body, timeout);
+            const result = await requestOnce<T>(route, body, timeout);
+            const elapsed = Math.round(performance.now() - startedAt);
+            if (elapsed >= 100) recordDiagnostic("api:timing", `${route}: ${elapsed}ms`);
+            return result;
         } catch (error) {
+            const elapsed = Math.round(performance.now() - startedAt);
+            if (elapsed >= 100) recordDiagnostic("api:timing", `${route}: ${elapsed}ms (failed)`);
             lastError = error;
             if (error instanceof KernelError || attempt >= attempts - 1) break;
             // 只读接口在超时/网络抖动后重试是安全的；写接口绝不自动重试，避免重复建文档。

@@ -72,15 +72,31 @@
     let diagnosticCopied = false;
     let diagnosticTimer = 0;
     onDestroy(() => window.clearTimeout(diagnosticTimer));
-    function copyDiagnostics() {
+    let diagnosticCopyError = false;
+    function legacyCopy(text: string): boolean {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { ok = false; }
+        area.remove();
+        return ok;
+    }
+    async function copyDiagnostics() {
         const text = getDiagnosticReport();
+        let ok = false;
         if (navigator.clipboard?.writeText) {
-            void navigator.clipboard.writeText(text).then(() => {
-                diagnosticCopied = true;
-                window.clearTimeout(diagnosticTimer);
-                diagnosticTimer = window.setTimeout(() => (diagnosticCopied = false), 2500);
-            }).catch(() => {});
+            try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }
         }
+        // 局域网 HTTP 页面通常没有 navigator.clipboard，退回 execCommand。
+        if (!ok) ok = legacyCopy(text);
+        diagnosticCopyError = !ok;
+        diagnosticCopied = ok;
+        window.clearTimeout(diagnosticTimer);
+        diagnosticTimer = window.setTimeout(() => { diagnosticCopied = false; diagnosticCopyError = false; }, 2500);
     }
 
     async function renameNotebook() {
@@ -232,7 +248,7 @@
                 <Select id="rm-map-provider" value={mapProvider} options={mapChoices} ariaLabel="打开地图时使用" onchange={(next) => onMapProviderChange(next === "baidu" ? "baidu" : next === "google" ? "google" : "amap")} />
             </div>
             <div class="rm-field" style="margin-top:12px">
-                <label class="rm-label">默认城区</label>
+                <span class="rm-label">默认城区</span>
                 <RegionPicker value={mapDefaultRegion} idPrefix="rm-map-default-region" onchange={onMapDefaultRegionChange} />
                 <span class="rm-hint">地图页选择「默认城区」时只展示这个范围内的地址；可只选城市，也可继续选到区县。</span>
             </div>
@@ -264,7 +280,7 @@
             <h2>关于</h2>
             <p class="rm-desc">Mankeep · 一个轻量的思源联系人管理插件。</p>
             <dl class="rm-kv">
-                <dt>版本</dt><dd>1.1.0</dd>
+                <dt>版本</dt><dd>1.1.1</dd>
                 <dt>模型</dt><dd>一人一文档 + 原生数据库</dd>
             </dl>
             <p class="rm-hint">插件不发送遥测。</p>
@@ -272,6 +288,7 @@
                 <button class="rm-btn rm-btn-sm" type="button" on:click={copyDiagnostics}>复制诊断信息</button>
             </div>
             {#if diagnosticCopied}<span class="rm-hint">诊断信息已复制</span>{/if}
+            {#if diagnosticCopyError}<span class="rm-hint">复制失败，请手动选中复制或使用 HTTPS 打开</span>{/if}
         </section>
     </div>
 </div>

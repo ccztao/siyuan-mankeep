@@ -11,6 +11,7 @@ import {
 } from "../api/av";
 import { FIELD_SPECS } from "../domain/fields";
 import { loadSettings, saveSettings } from "./data";
+import { recordDiagnostic } from "./diagnostics";
 
 export const HOST_DOC_TITLE = "联系人总表";
 
@@ -118,15 +119,18 @@ export interface InitProgress {
 
 export async function initializeWorkspace(plugin: Plugin, notebookName = DEFAULT_NOTEBOOK, onProgress: InitProgress = () => {}, parentPath = ""): Promise<ContactsSettings> {
     const name = notebookName.trim() || DEFAULT_NOTEBOOK;
+    let stepAt = performance.now();
+    const lap = (label: string) => { recordDiagnostic("init:timing", `${label}: ${Math.round(performance.now() - stepAt)}ms`); stepAt = performance.now(); };
     onProgress("正在准备笔记本…");
     const notebook = await ensureNotebook(name);
-
+    lap("notebook");
     if (parentPath) await ensureParentDoc(notebook.id, parentPath.replace(/\/$/, ""));
     onProgress("正在准备「联系人总表」…");
     const hostDocId = await ensureHostDoc(notebook.id, {
         storageMode: parentPath ? "subfolder" : "notebook",
         parentPath,
     } as ContactsSettings);
+    lap("hostDoc");
 
     onProgress("正在准备数据库…");
     const existingBlocks = await findAvBlocksInDoc(hostDocId);
@@ -141,8 +145,10 @@ export async function initializeWorkspace(plugin: Plugin, notebookName = DEFAULT
         dbBlockId = created.dbBlockId;
     }
 
+    lap("database");
     onProgress("正在核对字段…");
     const schema = await ensureSchema(avId, dbBlockId);
+    lap("schema");
 
     onProgress("正在保存设置…");
     const settings: ContactsSettings = {

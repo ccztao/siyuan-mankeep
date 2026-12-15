@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, onDestroy } from "svelte";
+    import { onMount, onDestroy, tick } from "svelte";
     import { openTab, type Plugin } from "siyuan";
     import { Building2, CalendarDays, Home, Map as MapIcon, Network, Plus, Search, Settings, Users } from "@lucide/svelte";
     import type {
@@ -11,12 +11,13 @@
     import { renameNotebook } from "../api/kernel";
     import { checkWorkspace, type WorkspaceHealth } from "../services/workspace";
     import { ensureWorkspace } from "./workbench/workspaceBoot";
-    import { recordDiagnostic } from "../services/diagnostics";
-    import { isStorageConflict } from "../services/storageQueue";
+    import { persistDiagnostics, recordDiagnostic, restoreDiagnostics } from "../services/diagnostics";
+    import { forgetStoreRevision, isStorageConflict } from "../services/storageQueue";
     import { buildBackupPayload } from "./workbench/backupPayload";
+    import { mergeRestoredSettings } from "./workbench/restoreSettings";
     import { downloadJsonExport, downloadVCard } from "./workbench/exporting";
     import { interactionNoteWithoutMentions } from "./workbench/interactionNote";
-    import { isSearchableView, topSearchPlaceholder as getTopSearchPlaceholder } from "./workbench/topSearch";
+    import { isSearchableView, topSearchPlaceholder as getTopSearchPlaceholder, topSearchValue as getTopSearchValue } from "./workbench/topSearch";
     import { VIEW_TITLES } from "./workbench/viewTitles";
     import { loadSettings, saveSettings, loadInteractions, saveInteractions, loadUiPreferences, saveUiPreferences, type ThemeColor, type MapProvider, type UiLanguage, type ContactCardFields, DEFAULT_CARD_FIELDS } from "../services/data";
     import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
@@ -27,7 +28,7 @@
         renameMembershipDepartments, saveMembershipStore, saveOrganizationStore, syncLegacyMemberships, syncOrganizations,
         updateMembership, updateOrganizationMeta,
     } from "../services/organizations";
-    import { ensureBackup, readBackup, writeBackup, type BackupPayload } from "../services/backup";
+    import { backupSummary, ensureBackup, readBackup, writeBackup, type BackupPayload } from "../services/backup";
     import { EMPTY_HOME_GEO, loadHomeGeo, normalizeHomeAddress, saveHomeGeo, withHomeGeo, type HomeGeoStore } from "../services/homeGeo";
     import { syncAllInteractionDocs, syncInteractionDoc } from "../services/interactionDocs";
     import { loadBacklinkCounts, type BacklinkDetail } from "../services/backlinks";
@@ -84,13 +85,19 @@
     let homeGeoStore: HomeGeoStore = EMPTY_HOME_GEO;
     let view: WorkbenchView = "home";
     let query = "";
+    let settledQuery = "";
+    let queryDebounceTimer = 0;
     let homeQuery = "";
     let graphQuery = "";
     let orgQuery = "";
     let mapQuery = "";
 
+    $: {
+        window.clearTimeout(queryDebounceTimer);
+        queryDebounceTimer = window.setTimeout(() => { settledQuery = query; }, 120);
+    }
     $: searchableView = isSearchableView(view);
-    $: topSearchValue = view === "home" ? homeQuery : view === "people" ? query : view === "orgs" ? orgQuery : view === "map" ? mapQuery : view === "graph" ? graphQuery : "";
+    $: topSearchValue = getTopSearchValue(view, { home: homeQuery, people: query, orgs: orgQuery, graph: graphQuery, map: mapQuery });
     $: topSearchPlaceholder = getTopSearchPlaceholder(view);
 
     function setTopSearch(value: string) {
@@ -182,11 +189,8 @@
 
     $: groups = [...new Set(contacts.map((contact) => contact.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
     $: homeResults = homeQuery.trim() ? contacts.filter((contact) => contactMatches(contact, homeQuery)).slice(0, 6) : [];
-    $: filteredContacts = sortContacts(
-        contacts.filter((contact) => contactMatches(contact, query) && (!groupFilter || contact.group === groupFilter)),
-        sortMode,
-        sortDirection,
-    );
+    $: sortedContacts = sortContacts(contacts, sortMode, sortDirection);
+    $: filteredContacts = sortedContacts.filter((contact) => contactMatches(contact, settledQuery) && (!groupFilter || contact.group === groupFilter));
     $: birthdayCutoffDays = (() => {
         const now = new Date();
         if (birthdayRange === "week") {
@@ -231,16 +235,18 @@
         return result;
     })();
     $: selectedMemberships = selected ? memberships.filter((membership) => membership.personDocId === selected?.docId) : [];
+    $: contactByDocId = new Map(contacts.map((contact) => [contact.docId, contact]));
     $: orgRows = orgDetail
         ? memberships
             .filter((membership) => membership.orgId === orgDetail?.id)
-            .map((membership) => ({ membership, contact: contacts.find((contact) => contact.docId === membership.personDocId) }))
+            .map((membership) => ({ membership, contact: contactByDocId.get(membership.personDocId) }))
             .filter((row): row is { membership: OrgMembership; contact: Contact } => Boolean(row.contact))
             .sort((a, b) => (isActiveStatus(a.membership.status) === isActiveStatus(b.membership.status) ? a.contact.name.localeCompare(b.contact.name, "zh-Hans-CN") : isActiveStatus(a.membership.status) ? -1 : 1))
         : [];
-    $: orgCandidates = orgDetail
-        ? contacts.filter((contact) => !memberships.some((membership) => membership.orgId === orgDetail?.id && membership.personDocId === contact.docId && isActiveStatus(membership.status)))
-        : [];
+    $: activeOrgContactIds = orgDetail
+        ? new Set(memberships.filter((membership) => membership.orgId === orgDetail?.id && isActiveStatus(membership.status)).map((membership) => membership.personDocId))
+        : new Set<string>();
+    $: orgCandidates = orgDetail ? contacts.filter((contact) => !activeOrgContactIds.has(contact.docId)) : [];
 
     onMount(() => {
         void boot();
@@ -254,6 +260,7 @@
         window.clearTimeout(detectHintTimer);
         window.clearTimeout(backupTimer);
         window.clearTimeout(conflictRefreshTimer);
+        window.clearTimeout(queryDebounceTimer);
         for (const timer of toastTimers) window.clearTimeout(timer);
         toastTimers.clear();
     });
@@ -271,6 +278,7 @@
     }
 
     async function boot() {
+        await restoreDiagnostics(plugin);
         recordDiagnostic("boot:start");
         try {
             await migrateLegacyData(plugin);
@@ -315,6 +323,7 @@
         } finally {
             window.clearTimeout(detectHintTimer);
             booting = false;
+            void persistDiagnostics(plugin);
         }
     }
 
@@ -343,18 +352,22 @@
     }
 
     async function refreshOnce() {
+        const refreshStartedAt = performance.now();
         try {
-        const people = await loadContacts(settings);
-        const [interactionStore, orgList, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
+        // 联系人查询与独立 JSON 存储并行加载，减少启动/刷新时的串行等待。
+        const [people, interactionStore, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
+            loadContacts(settings),
             loadInteractions(plugin),
-            syncOrganizations(plugin, people),
             loadAnniversaryStore(plugin),
             loadLedgerStore(plugin),
             loadHomeGeo(plugin),
             loadContactPhotos(plugin),
         ]);
+        const loadsDoneAt = performance.now();
         photoStore = photos;
+        const orgList = await syncOrganizations(plugin, people);
         const membershipStore = await syncLegacyMemberships(plugin, people, orgList);
+        recordDiagnostic("refresh:timing", `load:${Math.round(loadsDoneAt - refreshStartedAt)}ms org:${Math.round(performance.now() - loadsDoneAt)}ms total:${Math.round(performance.now() - refreshStartedAt)}ms`);
         contacts = withHomeGeo(people, geoData).map((contact) => ({ ...contact, photo: photos[contact.docId] ?? "" }));
         homeGeoStore = geoData;
         void loadBacklinkCounts(contacts.map((contact) => contact.docId))
@@ -438,21 +451,38 @@
         }
     }
 
+    async function rollbackRestoredBackup(snapshot: BackupPayload) {
+        forgetStoreRevision(snapshot.settings);
+        await saveSettings(plugin, snapshot.settings);
+        configureMapKey(snapshot.settings.amapKey);
+        forgetStoreRevision(snapshot.homeGeo);
+        await saveHomeGeo(plugin, snapshot.homeGeo);
+        homeGeoStore = snapshot.homeGeo;
+        forgetStoreRevision(snapshot.interactions);
+        await saveInteractions(plugin, snapshot.interactions);
+        forgetStoreRevision(snapshot.organizations);
+        await saveOrganizationStore(plugin, snapshot.organizations);
+        forgetStoreRevision(snapshot.memberships);
+        await saveMembershipStore(plugin, snapshot.memberships);
+        forgetStoreRevision(snapshot.anniversaries);
+        await saveAnniversaryStore(plugin, snapshot.anniversaries);
+        forgetStoreRevision(snapshot.ledger);
+        await saveLedgerStore(plugin, snapshot.ledger);
+        settings = snapshot.settings;
+        await reconcilePrimaryOrgs(plugin, snapshot.settings, contacts, snapshot.memberships.memberships, snapshot.organizations.organizations, { clearUnlinked: true });
+        await refresh();
+    }
+
     async function restoreFromBackup() {
         if (!settings || backupBusy) return;
-        if (!window.confirm("从「人脉数据备份」文档恢复互动、组织档案和组织经历？当前这些数据会被覆盖。")) return;
         backupBusy = true;
+        const safety = backupPayload();
         try {
             const payload = await readBackup(settings);
             if (!payload) throw new Error("没有找到「人脉数据备份」文档，或文档内容已损坏");
+            if (!window.confirm(`将恢复备份：${backupSummary(payload)}。\n当前这些数据会被覆盖，是否继续？`)) return;
             if (payload.settings) {
-                const next: ContactsSettings = {
-                    ...settings,
-                    staleDays: typeof payload.settings.staleDays === "number" ? payload.settings.staleDays : settings.staleDays,
-                    birthdayWindowDays: typeof payload.settings.birthdayWindowDays === "number" ? payload.settings.birthdayWindowDays : settings.birthdayWindowDays,
-                    selfDocId: typeof payload.settings.selfDocId === "string" ? payload.settings.selfDocId : settings.selfDocId,
-                    amapKey: typeof payload.settings.amapKey === "string" ? payload.settings.amapKey : settings.amapKey,
-                };
+                const next: ContactsSettings = mergeRestoredSettings(settings, payload.settings);
                 await saveSettings(plugin, next);
                 settings = next;
                 configureMapKey(next.amapKey);
@@ -470,7 +500,17 @@
             scheduleBackup();
             notify("已从「人脉数据备份」恢复", "success");
         } catch (error) {
-            notify(error instanceof Error ? error.message : String(error), "error");
+            const message = error instanceof Error ? error.message : String(error);
+            if (safety) {
+                try {
+                    await rollbackRestoredBackup(safety);
+                    notify(`恢复失败，已还原恢复前的数据：${message}`, "error");
+                } catch (rollbackError) {
+                    notify(`恢复失败且自动回滚失败：${message} / ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`, "error");
+                }
+            } else {
+                notify(message, "error");
+            }
         } finally {
             backupBusy = false;
         }
@@ -498,7 +538,9 @@
     }
 
     function openPerson(contact: Contact) {
+        const startedAt = performance.now();
         selected = contact;
+        void tick().then(() => recordDiagnostic("ui:timing", `openPerson:${Math.round(performance.now() - startedAt)}ms`));
         void syncInteractionDoc(plugin, contact.docId, store.events);
     }
 
@@ -528,6 +570,7 @@
     }
 
     function startEdit(contact: Contact) {
+        const startedAt = performance.now();
         editing = contact;
         formDirty = false;
         formDraft = contactToDraft(contact);
@@ -535,10 +578,13 @@
         formError = "";
         formKey += 1;
         formOpen = true;
+        void tick().then(() => recordDiagnostic("ui:timing", `startEdit:${Math.round(performance.now() - startedAt)}ms`));
     }
 
     function openOrg(org: Organization) {
+        const startedAt = performance.now();
         orgDetail = org;
+        void tick().then(() => recordDiagnostic("ui:timing", `openOrg:${Math.round(performance.now() - startedAt)}ms`));
     }
 
     async function setSelf(contact: Contact | null) {
@@ -562,11 +608,13 @@
     }
 
     function startEditOrg(org: Organization) {
+        const startedAt = performance.now();
         orgEditing = org;
         orgFormDirty = false;
         orgFormError = "";
         orgFormKey += 1;
         orgFormOpen = true;
+        void tick().then(() => recordDiagnostic("ui:timing", `startEditOrg:${Math.round(performance.now() - startedAt)}ms`));
     }
 
     function requestClosePersonForm() {
@@ -1330,7 +1378,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.0 · 本地优先</span>
+                <span>v1.1.1 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
@@ -1410,7 +1458,7 @@
                         contacts={filteredContacts}
                         interactions={store}
                         total={contacts.length}
-                        {query}
+                        query={settledQuery}
                         group={groupFilter}
                         {groups}
                         {layout}
@@ -1419,7 +1467,6 @@
                         {cardFields}
                         {sortDirection}
                         selectedItemId={selected?.itemId ?? ""}
-                        onQueryChange={(value) => (query = value)}
                         onGroupChange={(value) => (groupFilter = value)}
                         onSortChange={setSort}
                         onSortDirectionChange={setSortDirection}

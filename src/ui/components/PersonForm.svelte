@@ -19,7 +19,6 @@
     export let busy = false;
     export let serverError = "";
     export let onSave: (draft: ContactDraft) => void = () => {};
-    export let onCancel: () => void = () => {};
     export let onCheckName: (name: string) => void = () => {};
     export let onDirtyChange: (dirty: boolean) => void = () => {};
 

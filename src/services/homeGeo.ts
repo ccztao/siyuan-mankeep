@@ -1,6 +1,7 @@
 import type { Plugin } from "siyuan";
 import type { Contact } from "../types";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 
 const FILE = "home-geo.json";
 
@@ -48,8 +49,10 @@ export function normalizeHomeGeo(raw: unknown): HomeGeoStore {
 export async function loadHomeGeo(plugin: Plugin): Promise<HomeGeoStore> {
     try {
         const raw = await plugin.loadData(FILE);
-        return recordStoreRevision(normalizeHomeGeo(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("homeGeo", raw, 1);
+        return recordStoreRevision(normalizeHomeGeo(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, entries: {} };
     }
 }

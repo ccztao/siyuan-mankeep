@@ -1,6 +1,7 @@
 /** 联系人往来账单：金钱、物品、人情；两个方向；保存在插件私有 JSON。 */
 import type { Plugin } from "siyuan";
 import { recordStoreRevision, withStoreSave } from "./storageQueue";
+import { migrateStoreValue, StoreSchemaError } from "./storeSchema";
 import type { LedgerCategory, LedgerDirection, LedgerEntry, LedgerStore } from "../types";
 import { parseDateString, todayString } from "../domain/format";
 
@@ -73,8 +74,10 @@ export function normalizeLedgerStore(raw: unknown): LedgerStore {
 export async function loadLedgerStore(plugin: Plugin): Promise<LedgerStore> {
     try {
         const raw = await plugin.loadData(LEDGER_FILE);
-        return recordStoreRevision(normalizeLedgerStore(raw), raw);
-    } catch {
+        const migrated = migrateStoreValue("ledger", raw, 1);
+        return recordStoreRevision(normalizeLedgerStore(migrated), raw);
+    } catch (error) {
+        if (error instanceof StoreSchemaError) throw error;
         return { version: 1, entries: [] };
     }
 }
