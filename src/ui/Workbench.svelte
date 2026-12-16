@@ -23,7 +23,7 @@
     import { createContact, deleteContact, loadContacts, previewName, updateContact } from "../services/contacts";
     import { addInteraction, newInteractionId, removeInteraction, updateInteraction, interactionsOf, recentContacts, staleContacts } from "../services/interactions";
     import {
-        addMemberships, createOrganization, isActiveStatus, loadMembershipStore, reconcilePrimaryOrgs,
+        addMemberships, createOrganization, isActiveStatus, loadMembershipStore, loadOrganizationLogos, loadOrganizationStore, reconcilePrimaryOrgs,
         removeMembership, removeMembershipsForPerson, removeMembershipsForOrg, removeOrganization,
         renameMembershipDepartments, saveMembershipStore, saveOrganizationStore, syncLegacyMemberships, syncOrganizations,
         updateMembership, updateOrganizationMeta,
@@ -281,8 +281,11 @@
         await restoreDiagnostics(plugin);
         recordDiagnostic("boot:start");
         try {
+            const prepareAt = performance.now();
             await migrateLegacyData(plugin);
-            const prefs = await loadUiPreferences(plugin);
+            const afterMigrate = performance.now();
+            const [prefs, loaded] = await Promise.all([loadUiPreferences(plugin), loadSettings(plugin)]);
+            recordDiagnostic("boot:timing", `prepare:${Math.round(afterMigrate - prepareAt)}ms settings:${Math.round(performance.now() - afterMigrate)}ms`);
             layout = prefs.view;
             sortMode = prefs.sort;
             sortDirection = prefs.direction;
@@ -290,7 +293,6 @@
             mapProvider = prefs.mapProvider;
             language = prefs.language;
             cardFields = prefs.cardFields;
-            const loaded = await loadSettings(plugin);
             if (!loaded) {
                 booting = false;
                 return;
@@ -355,18 +357,28 @@
         const refreshStartedAt = performance.now();
         try {
         // 联系人查询与独立 JSON 存储并行加载，减少启动/刷新时的串行等待。
-        const [people, interactionStore, anniversaryData, ledgerData, geoData, photos] = await Promise.all([
-            loadContacts(settings),
-            loadInteractions(plugin),
-            loadAnniversaryStore(plugin),
-            loadLedgerStore(plugin),
-            loadHomeGeo(plugin),
-            loadContactPhotos(plugin),
+        const timed = <T>(label: string, task: Promise<T>): Promise<T> => {
+            const startedAt = performance.now();
+            return task.then((value) => {
+                recordDiagnostic("refresh:step", `${label}:${Math.round(performance.now() - startedAt)}ms`);
+                return value;
+            });
+        };
+        const [people, interactionStore, anniversaryData, ledgerData, geoData, photos, preloadedOrgs, preloadedMemberships] = await Promise.all([
+            timed("contacts", loadContacts(settings)),
+            timed("interactions", loadInteractions(plugin)),
+            timed("anniversaries", loadAnniversaryStore(plugin)),
+            timed("ledger", loadLedgerStore(plugin)),
+            timed("homeGeo", loadHomeGeo(plugin)),
+            timed("photos", loadContactPhotos(plugin)),
+            timed("organizations", loadOrganizationStore(plugin)),
+            timed("memberships", loadMembershipStore(plugin)),
         ]);
         const loadsDoneAt = performance.now();
         photoStore = photos;
-        const orgList = await syncOrganizations(plugin, people);
-        const membershipStore = await syncLegacyMemberships(plugin, people, orgList);
+        // 组织与经历存储也已在上面并行读完；没有定义/迁移变更时只需内存计算。
+        const orgList = await syncOrganizations(plugin, people, preloadedOrgs);
+        const membershipStore = await syncLegacyMemberships(plugin, people, orgList, preloadedMemberships);
         recordDiagnostic("refresh:timing", `load:${Math.round(loadsDoneAt - refreshStartedAt)}ms org:${Math.round(performance.now() - loadsDoneAt)}ms total:${Math.round(performance.now() - refreshStartedAt)}ms`);
         contacts = withHomeGeo(people, geoData).map((contact) => ({ ...contact, photo: photos[contact.docId] ?? "" }));
         homeGeoStore = geoData;
@@ -377,6 +389,10 @@
         anniversaryStore = anniversaryData;
         ledgerStore = ledgerData;
         organizations = orgList;
+        // Logo 独立加载，不阻塞首屏；档案和经历已可先显示。
+        void loadOrganizationLogos(plugin).then((logos) => {
+            organizations = organizations.map((org) => ({ ...org, logo: logos[org.id] ?? org.logo }));
+        });
         memberships = membershipStore.memberships;
         if (selected) {
             const current = selected;
@@ -1378,7 +1394,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.1 · 本地优先</span>
+                <span>v1.1.2 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>

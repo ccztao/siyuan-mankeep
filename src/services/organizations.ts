@@ -15,6 +15,7 @@ import { flushTransaction, newNodeId } from "../api/kernel";
 import { parseDateString } from "../domain/format";
 
 export const ORGANIZATIONS_FILE = "organizations.json";
+export const ORGANIZATION_LOGOS_FILE = "organization-logos.json";
 export const MEMBERSHIPS_FILE = "memberships.json";
 
 export const ORG_KINDS: Array<{ value: OrgKind; label: string }> = [
@@ -119,16 +120,39 @@ export async function loadOrganizationStore(plugin: Plugin): Promise<Organizatio
     try {
         const raw = await plugin.loadData(ORGANIZATIONS_FILE);
         const migrated = migrateStoreValue("organizations", raw, 1);
-        return recordStoreRevision(normalizeOrganizationStore(migrated), raw);
+        const store = recordStoreRevision(normalizeOrganizationStore(migrated), raw);
+        if (store.organizations.some((org) => org.logo)) {
+            // 旧版将 base64 Logo 内联在档案中；首次读取时迁移到独立的 Logo 文件，后续启动只读小档案。
+            try { await saveOrganizationStore(plugin, store); } catch { /* 迁移失败不阻塞读取 */ }
+        }
+        return store;
     } catch (error) {
         if (error instanceof StoreSchemaError) throw error;
         return { version: 1, organizations: [] };
     }
 }
 
+export async function loadOrganizationLogos(plugin: Plugin): Promise<Record<string, string>> {
+    try {
+        const raw = await plugin.loadData(ORGANIZATION_LOGOS_FILE);
+        const logos = raw && typeof raw === "object" ? (raw as { logos?: unknown }).logos : null;
+        if (!logos || typeof logos !== "object") return {};
+        return Object.fromEntries(Object.entries(logos as Record<string, unknown>).filter(([, value]) => typeof value === "string") as Array<[string, string]>);
+    } catch {
+        return {};
+    }
+}
+
 export async function saveOrganizationStore(plugin: Plugin, store: OrganizationStore): Promise<void> {
+    const logos: Record<string, string> = {};
+    for (const org of store.organizations) if (org.logo) logos[org.id] = org.logo;
+    const metadata: OrganizationStore = {
+        version: 1,
+        organizations: store.organizations.map((org) => ({ ...org, logo: "" })),
+    };
     await withStoreSave(plugin, ORGANIZATIONS_FILE, store, async () => {
-        const result = await plugin.saveData(ORGANIZATIONS_FILE, store);
+        await plugin.saveData(ORGANIZATION_LOGOS_FILE, { version: 1, logos });
+        const result = await plugin.saveData(ORGANIZATIONS_FILE, metadata);
         if (result && typeof result === "object" && "code" in result && (result as { code: number }).code !== 0) {
             throw new Error("组织档案保存失败");
         }
@@ -144,8 +168,8 @@ function guessKind(name: string): OrgKind {
 }
 
 /** 把联系人里出现过、但尚未登记的组织名补成组织档案；返回完整列表。 */
-export async function syncOrganizations(plugin: Plugin, contacts: Contact[]): Promise<Organization[]> {
-    const store = await loadOrganizationStore(plugin);
+export async function syncOrganizations(plugin: Plugin, contacts: Contact[], preloaded?: OrganizationStore): Promise<Organization[]> {
+    const store = preloaded ?? await loadOrganizationStore(plugin);
     const names = new Set(store.organizations.map((org) => org.name));
     let changed = false;
     for (const contact of contacts) {
@@ -418,8 +442,8 @@ export async function removeMembershipsForOrg(plugin: Plugin, orgId: string): Pr
 }
 
 /** 旧数据迁移：联系人「单位」字段有值但还没有组织经历时，补一段当前经历。 */
-export async function syncLegacyMemberships(plugin: Plugin, contacts: Contact[], organizations: Organization[]): Promise<MembershipStore> {
-    const store = await loadMembershipStore(plugin);
+export async function syncLegacyMemberships(plugin: Plugin, contacts: Contact[], organizations: Organization[], preloaded?: MembershipStore): Promise<MembershipStore> {
+    const store = preloaded ?? await loadMembershipStore(plugin);
     const byName = new Map(organizations.map((org) => [org.name, org]));
     const linked = new Set(store.memberships.map((membership) => `${membership.personDocId}|${membership.orgId}`));
     let changed = false;

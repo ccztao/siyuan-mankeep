@@ -16,12 +16,12 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.1
+### 1.1.2
 
-- Improved NAS web and large-data experience: search indexing and debounce, parallel loading, graph layout caching, and only writing changed contact fields.
-- Safer restore: validate the backup, show a summary, and roll back using a safety snapshot on failure.
-- Added schema version guards across all JSON stores; diagnostics now persist across reloads.
-- Keyboard accessibility: modal focus trap, keyboard-openable contact rows, and dropdown ARIA fixes.
+- Improved remote NAS web loading: parallel organization/membership stores, cached legacy migration checks, and parallel UI prefs/settings.
+- Split organization metadata and logos; logos load after the main refresh so large archives do not block startup.
+- Save only changed contact fields; debounce search, cache search indexes and graph layouts.
+- Added diagnostic timings for boot, refresh, data sources, UI actions and slow API calls.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 
