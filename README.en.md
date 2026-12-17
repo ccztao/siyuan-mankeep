@@ -16,12 +16,11 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.2
+### 1.1.3
 
-- Improved remote NAS web loading: parallel organization/membership stores, cached legacy migration checks, and parallel UI prefs/settings.
-- Split organization metadata and logos; logos load after the main refresh so large archives do not block startup.
-- Save only changed contact fields; debounce search, cache search indexes and graph layouts.
-- Added diagnostic timings for boot, refresh, data sources, UI actions and slow API calls.
+- Fixed mobile topbar search being squeezed and placeholder text being clipped.
+- Fixed cramped home stat card labels and range selectors on mobile.
+- Fixed clipped calendar date and lunar labels on mobile.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

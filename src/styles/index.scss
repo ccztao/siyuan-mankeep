@@ -1613,7 +1613,7 @@
     }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 560px) {
     .rm-stats {
         grid-template-columns: 1fr;
     }
@@ -4881,4 +4881,58 @@
 .rm-custom-select-option.highlighted {
     background: var(--rm-primary-weak);
     color: var(--rm-primary-strong);
+}
+
+/* 手机端：让搜索框独占一行，避免标题/搜索/按钮互相挤压。 */
+@media (max-width: 560px) {
+    .rm-topbar-inner {
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .rm-topbar-spacer {
+        display: none;
+    }
+
+    .rm-topbar-inner > .rm-btn {
+        margin-left: auto;
+    }
+
+    .rm-topbar-search {
+        order: 5;
+        flex: 0 0 100%;
+        width: 100%;
+    }
+
+    .rm-search-pop {
+        min-width: 0;
+    }
+}
+
+/* 手机端日历：缩小日期头和格子内边距，允许农历换行显示。 */
+@media (max-width: 560px) {
+    .rm-calendar-grid {
+        gap: 3px;
+    }
+
+    .rm-calendar-day {
+        min-height: 70px;
+        padding: 4px 3px;
+    }
+
+    .rm-calendar-day-head {
+        flex-wrap: wrap;
+        gap: 1px 3px;
+        min-height: 16px;
+    }
+
+    .rm-calendar-day-number {
+        font-size: 12px;
+        line-height: 1.1;
+    }
+
+    .rm-calendar-lunar {
+        font-size: 9px;
+        line-height: 1.1;
+    }
 }
