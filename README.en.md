@@ -16,11 +16,11 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.3
+### 1.1.4
 
-- Fixed mobile topbar search being squeezed and placeholder text being clipped.
-- Fixed cramped home stat card labels and range selectors on mobile.
-- Fixed clipped calendar date and lunar labels on mobile.
+- Removed default SiYuan Dialog padding on mobile that caused side margins and extra bottom whitespace.
+- Made the mobile workbench fill the viewport so the bottom navigation sits at the bottom.
+- Prevented bottom navigation labels such as Contacts from wrapping onto two lines.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

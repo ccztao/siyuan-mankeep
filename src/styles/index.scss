@@ -4850,10 +4850,37 @@
 }
 
 .rm-mobile-dialog .b3-dialog__body {
+    display: flex !important;
+    flex-direction: column !important;
     flex: 1 1 auto !important;
     min-height: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
+}
+
+/* SiYuan 的 dialog content 自带 16px padding 和滚动容器；手机端必须一并去掉，否则四周出现白边。 */
+.rm-mobile-dialog .b3-dialog__content {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}
+
+.rm-mobile-dialog .rm-mobile-host {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+}
+
+.rm-mobile-dialog .rm-mobile-host .rm-root {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
 }
 
 .rm-mobile-host,
@@ -4934,5 +4961,13 @@
     .rm-calendar-lunar {
         font-size: 9px;
         line-height: 1.1;
+    }
+}
+
+@media (max-width: 760px) {
+    .rm-nav-item {
+        padding: 6px 4px;
+        white-space: nowrap;
+        line-height: 1.2;
     }
 }
