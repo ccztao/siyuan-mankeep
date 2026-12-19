@@ -54,6 +54,11 @@ try {
     if (await page.locator(".rm-wizard").count()) {
         await page.locator("#rm-notebook").fill("Mankeep");
         await page.getByRole("button", { name: /初始化 Mankeep 工作区/ }).click();
+        await page.waitForTimeout(10000);
+        const wizardError = (await page.locator(".rm-wizard .rm-error").allTextContents()).join(" | ");
+        const wizardProgress = (await page.locator(".rm-wizard-progress").allTextContents()).join(" | ");
+        console.log("Wizard after 10s:", wizardProgress, wizardError);
+        if (wizardError) throw new Error(`Workspace initialization failed: ${wizardError}`);
         await page.locator(".rm-root .rm-nav-item").first().waitFor({ timeout: 180000 });
     } else {
         await page.waitForTimeout(1200);
