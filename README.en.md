@@ -16,11 +16,10 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.4
+### 1.1.5
 
-- Removed default SiYuan Dialog padding on mobile that caused side margins and extra bottom whitespace.
-- Made the mobile workbench fill the viewport so the bottom navigation sits at the bottom.
-- Prevented bottom navigation labels such as Contacts from wrapping onto two lines.
+- Backup restore now shows record-level added/changed/removed counts.
+- The confirmation dialog lists specific changed records and fields (up to 10 items).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

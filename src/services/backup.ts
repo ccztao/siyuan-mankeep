@@ -46,6 +46,56 @@ export function backupSummary(payload: BackupPayload): string {
     return `${payload.interactions.events.length} 条互动 · ${payload.organizations.organizations.length} 个组织 · ${payload.memberships.memberships.length} 段经历 · ${payload.anniversaries.anniversaries.length} 个纪念日 · ${payload.ledger.entries.length} 条账单`;
 }
 
+function diffEntries<T extends { id: string }>(current: T[], next: T[]): string {
+    const before = new Map(current.map((item) => [item.id, JSON.stringify(item)]));
+    const after = new Map(next.map((item) => [item.id, JSON.stringify(item)]));
+    let added = 0, changed = 0, removed = 0;
+    for (const [id, value] of after) {
+        if (!before.has(id)) added += 1;
+        else if (before.get(id) !== value) changed += 1;
+    }
+    for (const id of before.keys()) if (!after.has(id)) removed += 1;
+    return `+${added} ~${changed} -${removed}`;
+}
+
+function diffDetailsFor<T extends { id: string }>(current: T[], next: T[], label: (item: T) => string): string[] {
+    const before = new Map(current.map((item) => [item.id, item]));
+    const after = new Map(next.map((item) => [item.id, item]));
+    const lines: string[] = [];
+    for (const [id, item] of after) {
+        const old = before.get(id);
+        if (!old) { lines.push(`新增「${label(item)}」`); continue; }
+        const a = old as unknown as Record<string, unknown>;
+        const b = item as unknown as Record<string, unknown>;
+        const fields = Object.keys(b).filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
+        if (fields.length) lines.push(`变更「${label(item)}」：${fields.join("、")}`);
+    }
+    for (const [id, item] of before) if (!after.has(id)) lines.push(`删除「${label(item)}」`);
+    return lines;
+}
+
+/** 列出备份将新增、修改或删除的记录及变更字段；用于恢复确认。 */
+export function backupDiffDetails(current: BackupPayload, next: BackupPayload): string[] {
+    return [
+        ...diffDetailsFor(current.organizations.organizations, next.organizations.organizations, (item) => item.name),
+        ...diffDetailsFor(current.memberships.memberships, next.memberships.memberships, (item) => `${item.personDocId} → ${item.orgId}`),
+        ...diffDetailsFor(current.interactions.events, next.interactions.events, (item) => `${item.date} ${item.kind}`),
+        ...diffDetailsFor(current.anniversaries.anniversaries, next.anniversaries.anniversaries, (item) => item.title),
+        ...diffDetailsFor(current.ledger.entries, next.ledger.entries, (item) => item.content),
+    ];
+}
+
+/** 返回恢复前后的记录数量，以及按 id 比较的新增/变更/删除数。 */
+export function backupDiffSummary(current: BackupPayload, next: BackupPayload): string {
+    return [
+        `互动 ${diffEntries(current.interactions.events, next.interactions.events)}`,
+        `组织 ${diffEntries(current.organizations.organizations, next.organizations.organizations)}`,
+        `经历 ${diffEntries(current.memberships.memberships, next.memberships.memberships)}`,
+        `纪念日 ${diffEntries(current.anniversaries.anniversaries, next.anniversaries.anniversaries)}`,
+        `账单 ${diffEntries(current.ledger.entries, next.ledger.entries)}`,
+    ].join(" · ");
+}
+
 export function parseBackup(text: string): BackupPayload | null {
     const match = text.match(/```json\s*([\s\S]*?)```/i) ?? text.match(/```\s*([\s\S]*?)```/);
     if (!match) return null;
