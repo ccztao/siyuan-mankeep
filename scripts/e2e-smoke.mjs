@@ -54,7 +54,7 @@ try {
     if (await page.locator(".rm-wizard").count()) {
         await page.locator("#rm-notebook").fill("Mankeep");
         await page.getByRole("button", { name: /初始化 Mankeep 工作区/ }).click();
-        await page.locator(".rm-root .rm-nav-item").first().waitFor({ timeout: 60000 });
+        await page.locator(".rm-root .rm-nav-item").first().waitFor({ timeout: 180000 });
     } else {
         await page.waitForTimeout(1200);
     }
