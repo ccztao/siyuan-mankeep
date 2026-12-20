@@ -16,10 +16,9 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.5
+### 1.1.6
 
-- Backup restore now shows record-level added/changed/removed counts.
-- The confirmation dialog lists specific changed records and fields (up to 10 items).
+- Backup restore diffs now show contact and organization names instead of internal IDs, with Chinese field labels.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

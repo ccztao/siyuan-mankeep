@@ -496,7 +496,8 @@
         try {
             const payload = await readBackup(settings);
             if (!payload) throw new Error("没有找到「人脉数据备份」文档，或文档内容已损坏");
-            const details = backupDiffDetails(backupPayload(), payload);
+            const names = Object.fromEntries(contacts.map((contact) => [contact.docId, contact.name]));
+            const details = backupDiffDetails(backupPayload(), payload, names);
             const detailText = details.length ? `\n字段变化：\n${details.slice(0, 10).join("\n")}${details.length > 10 ? `\n…另有 ${details.length - 10} 项` : ""}` : "";
             if (!window.confirm(`将恢复备份：${backupSummary(payload)}。\n与当前数据对比：${backupDiffSummary(backupPayload(), payload)}\n+ 新增 / ~ 变更 / - 删除。${detailText}\n当前这些数据会被覆盖，是否继续？`)) return;
             if (payload.settings) {
@@ -1396,7 +1397,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.5 · 本地优先</span>
+                <span>v1.1.6 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
