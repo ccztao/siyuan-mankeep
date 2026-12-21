@@ -16,9 +16,10 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.6
+### 1.1.7
 
-- Backup restore diffs now show contact and organization names instead of internal IDs, with Chinese field labels.
+- Dense map pins now cluster into compact numbered markers by zoom level; clicking a cluster zooms in to split it.
+- Cleaned the remaining Svelte accessibility and unused component prop warnings.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

@@ -12,7 +12,6 @@
     export let busy = false;
     export let error = "";
     export let onSave: (patch: OrganizationInput) => void = () => {};
-    export let onCancel: () => void = () => {};
     export let onDirtyChange: (dirty: boolean) => void = () => {};
 
     let name = organization?.name ?? "";

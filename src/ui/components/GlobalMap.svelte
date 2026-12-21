@@ -23,6 +23,8 @@
     let map: L.Map | null = null;
     let layer: L.LayerGroup | null = null;
     let lastSignature = "";
+    let lastDataSignature = "";
+    const CLUSTER_RADIUS = 46;
 
     function pinIcon(kind: "home" | "work"): L.DivIcon {
         const color = kind === "work" ? "#0a66c2" : "#d64545";
@@ -38,50 +40,100 @@
         });
     }
 
+    function pinLabel(pin: MapPin): string {
+        return `${pin.kind === "home" ? "家庭地址" : "公司地址"} · ${pin.address}`;
+    }
+
+    function clusterPins(): MapPin[][] {
+        if (!map || map.getZoom() >= 16) return pins.map((pin) => [pin]);
+        const used = new Set<number>();
+        const points = pins.map((pin) => map!.project([pin.lat, pin.lng], map!.getZoom()));
+        const groups: MapPin[][] = [];
+        for (let i = 0; i < pins.length; i += 1) {
+            if (used.has(i)) continue;
+            used.add(i);
+            const group = [pins[i]];
+            for (let j = i + 1; j < pins.length; j += 1) {
+                if (used.has(j) || points[i].distanceTo(points[j]) > CLUSTER_RADIUS) continue;
+                used.add(j);
+                group.push(pins[j]);
+            }
+            groups.push(group);
+        }
+        return groups;
+    }
+
+    function addPinMarker(pin: MapPin) {
+        if (!layer) return;
+        const marker = L.marker([pin.lat, pin.lng], {
+            icon: pinIcon(pin.kind),
+            title: pinLabel(pin),
+        }).addTo(layer);
+        const popup = document.createElement("div");
+        popup.className = "rm-global-popup";
+        const label = document.createElement("div");
+        label.className = "rm-global-popup-label";
+        label.textContent = pin.kind === "home" ? "家庭地址" : "公司地址";
+        const org = document.createElement(pin.orgId ? "button" : "div");
+        org.className = "rm-global-popup-org";
+        if (pin.orgId) {
+            (org as HTMLButtonElement).type = "button";
+            org.classList.add("rm-global-popup-org-link");
+            org.addEventListener("click", () => onOpenOrg(pin.orgId as string));
+        }
+        org.textContent = pin.orgName;
+        const address = document.createElement("div");
+        address.className = "rm-global-popup-address";
+        address.textContent = pin.address;
+        const people = document.createElement("div");
+        people.className = "rm-global-popup-people";
+        for (const contact of pin.contacts) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = contact.name;
+            button.addEventListener("click", () => onOpenContact(contact));
+            people.appendChild(button);
+        }
+        popup.append(label);
+        if (pin.orgName) popup.append(org);
+        popup.append(address, people);
+        marker.bindPopup(popup);
+    }
+
     function renderPins() {
         if (!map || !layer) return;
-        const signature = JSON.stringify(pins.map((pin) => [pin.id, pin.lng, pin.lat, pin.address, pin.orgName, pin.contacts.map((contact) => contact.name)]));
+        const dataSignature = JSON.stringify(pins.map((pin) => [pin.id, pin.lng, pin.lat, pin.address, pin.orgName, pin.contacts.map((contact) => contact.name)]));
+        const signature = `${dataSignature}|${map.getZoom()}`;
         if (signature === lastSignature) return;
         lastSignature = signature;
         layer.clearLayers();
-        for (const pin of pins) {
-            const marker = L.marker([pin.lat, pin.lng], {
-                icon: pinIcon(pin.kind),
-                title: `${pin.kind === "home" ? "家庭地址" : "公司地址"} · ${pin.address}`,
-            }).addTo(layer);
-            const popup = document.createElement("div");
-            popup.className = "rm-global-popup";
-            const label = document.createElement("div");
-            label.className = "rm-global-popup-label";
-            label.textContent = pin.kind === "home" ? "家庭地址" : "公司地址";
-            const org = document.createElement(pin.orgId ? "button" : "div");
-            org.className = "rm-global-popup-org";
-            if (pin.orgId) {
-                (org as HTMLButtonElement).type = "button";
-                org.classList.add("rm-global-popup-org-link");
-                org.addEventListener("click", () => onOpenOrg(pin.orgId as string));
+        for (const group of clusterPins()) {
+            if (group.length === 1) {
+                addPinMarker(group[0]);
+                continue;
             }
-            org.textContent = pin.orgName;
-            const address = document.createElement("div");
-            address.className = "rm-global-popup-address";
-            address.textContent = pin.address;
-            const people = document.createElement("div");
-            people.className = "rm-global-popup-people";
-            for (const contact of pin.contacts) {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.textContent = contact.name;
-                button.addEventListener("click", () => onOpenContact(contact));
-                people.appendChild(button);
-            }
-            popup.append(label);
-            if (pin.orgName) popup.append(org);
-            popup.append(address, people);
-            marker.bindPopup(popup);
+            const lat = group.reduce((sum, pin) => sum + pin.lat, 0) / group.length;
+            const lng = group.reduce((sum, pin) => sum + pin.lng, 0) / group.length;
+            const labels = group.map(pinLabel).join("；");
+            const icon = L.divIcon({
+                className: "rm-map-cluster-icon",
+                iconSize: [34, 34],
+                iconAnchor: [17, 17],
+                html: `<div class="rm-map-cluster-bubble" aria-label="${labels.replace(/"/g, "&quot;")} 共 ${group.length} 个">${group.length}</div>`,
+            });
+            L.marker([lat, lng], { icon, title: `${group.length} 个地址 · 点击放大`, zIndexOffset: 500 })
+                .on("click", () => {
+                    const bounds = L.latLngBounds(group.map((pin) => [pin.lat, pin.lng] as [number, number]));
+                    map?.fitBounds(bounds, { padding: [48, 48], maxZoom: 16 });
+                })
+                .addTo(layer);
         }
-        if (pins.length) {
-            const bounds = L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number]));
-            map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+        if (dataSignature !== lastDataSignature) {
+            lastDataSignature = dataSignature;
+            if (pins.length) {
+                const bounds = L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number]));
+                map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+            }
         }
     }
 
@@ -94,6 +146,7 @@
             attribution: "© 高德地图",
         }).addTo(map);
         layer = L.layerGroup().addTo(map);
+        map.on("zoomend", renderPins);
         renderPins();
     });
 

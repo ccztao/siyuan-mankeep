@@ -1397,7 +1397,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.6 · 本地优先</span>
+                <span>v1.1.7 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
@@ -1631,7 +1631,6 @@
                     busy={orgFormBusy}
                     error={orgFormError}
                     onSave={saveOrg}
-                    onCancel={requestCloseOrgForm}
                     onDirtyChange={(dirty) => (orgFormDirty = dirty)}
                     {mapProvider}
                 />
@@ -1697,10 +1696,8 @@
                 <AnniversaryForm
                     contact={anniversaryContact}
                     anniversary={anniversaryEditing}
-                    busy={anniversaryBusy}
                     error={anniversaryError}
                     onSave={saveAnniversary}
-                    onCancel={() => { if (!anniversaryBusy) anniversaryFormOpen = false; }}
                 />
             {/key}
         </Modal>
@@ -1715,10 +1712,8 @@
                 <LedgerForm
                     contact={ledgerContact}
                     entry={ledgerEditing}
-                    busy={ledgerBusy}
                     error={ledgerError}
                     onSave={saveLedger}
-                    onCancel={() => { if (!ledgerBusy) ledgerFormOpen = false; }}
                 />
             {/key}
         </Modal>

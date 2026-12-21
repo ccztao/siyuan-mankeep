@@ -4,10 +4,8 @@
 
     export let contact: Contact;
     export let anniversary: Anniversary | null = null;
-    export let busy = false;
     export let error = "";
     export let onSave: (patch: { title: string; date: string; note: string }) => void = () => {};
-    export let onCancel: () => void = () => {};
 
     const PRESETS = ["相识", "提亲", "领证", "结婚", "恋爱", "毕业", "入职", "生日", "其他"];
     const presetChoices = PRESETS.map((option) => ({ value: option, label: option }));

@@ -6,7 +6,6 @@
 
     export let contact: Contact;
     export let entry: LedgerEntry | null = null;
-    export let busy = false;
     export let error = "";
     export let onSave: (patch: {
         category: LedgerCategory;
@@ -17,7 +16,6 @@
         dueAt: string;
         settled: boolean;
     }) => void = () => {};
-    export let onCancel: () => void = () => {};
 
     let category: LedgerCategory = entry?.category ?? "money";
     let direction: LedgerDirection = entry?.direction ?? "iOwe";
