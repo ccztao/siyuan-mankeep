@@ -4992,3 +4992,43 @@
     box-shadow: 0 4px 12px rgba(10, 35, 60, 0.28);
     cursor: pointer;
 }
+
+.rm-confirm-message {
+    white-space: pre-line;
+    margin: 0 0 16px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+
+@media (max-width: 560px) {
+    .rm-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .rm-stat:last-child {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 760px) {
+    .rm-graph-controls {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        justify-content: flex-end;
+        gap: 2px;
+        padding: 3px;
+    }
+
+    .rm-graph-controls .rm-icon-btn {
+        width: 28px;
+        height: 28px;
+    }
+
+    .rm-graph-controls .rm-hint {
+        min-width: 30px;
+        padding: 0 2px;
+        font-size: 11px;
+    }
+}

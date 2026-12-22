@@ -16,10 +16,11 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.7
+### 1.1.8
 
-- Dense map pins now cluster into compact numbered markers by zoom level; clicking a cluster zooms in to split it.
-- Cleaned the remaining Svelte accessibility and unused component prop warnings.
+- Switched the mobile home stat cards to a single column.
+- Replaced all native confirm prompts with a consistent styled confirmation modal.
+- Fixed the relationship graph toolbar overflowing on phones.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

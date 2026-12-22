@@ -184,6 +184,25 @@
     let toasts: ToastMessage[] = [];
     let toastSeq = 0;
     const toastTimers = new Set<number>();
+    let confirmState: { message: string; title: string; confirmLabel: string; danger: boolean; resolve: (value: boolean) => void } | null = null;
+
+    function askConfirm(message: string, options: { title?: string; confirmLabel?: string; danger?: boolean } = {}): Promise<boolean> {
+        return new Promise((resolve) => {
+            confirmState = {
+                message,
+                title: options.title ?? "确认操作",
+                confirmLabel: options.confirmLabel ?? "确认",
+                danger: options.danger ?? true,
+                resolve,
+            };
+        });
+    }
+
+    function answerConfirm(ok: boolean) {
+        const state = confirmState;
+        confirmState = null;
+        state?.resolve(ok);
+    }
     let reloadTimer = 0;
     let conflictRefreshTimer = 0;
 
@@ -499,7 +518,7 @@
             const names = Object.fromEntries(contacts.map((contact) => [contact.docId, contact.name]));
             const details = backupDiffDetails(backupPayload(), payload, names);
             const detailText = details.length ? `\n字段变化：\n${details.slice(0, 10).join("\n")}${details.length > 10 ? `\n…另有 ${details.length - 10} 项` : ""}` : "";
-            if (!window.confirm(`将恢复备份：${backupSummary(payload)}。\n与当前数据对比：${backupDiffSummary(backupPayload(), payload)}\n+ 新增 / ~ 变更 / - 删除。${detailText}\n当前这些数据会被覆盖，是否继续？`)) return;
+            if (!await askConfirm(`将恢复备份：${backupSummary(payload)}。\n与当前数据对比：${backupDiffSummary(backupPayload(), payload)}\n+ 新增 / ~ 变更 / - 删除。${detailText}\n当前这些数据会被覆盖，是否继续？`)) return;
             if (payload.settings) {
                 const next: ContactsSettings = mergeRestoredSettings(settings, payload.settings);
                 await saveSettings(plugin, next);
@@ -714,7 +733,7 @@
 
     async function deleteOrg(org: Organization) {
         if (!settings || orgBusy) return;
-        if (!window.confirm(`确定删除组织「${org.name}」？成员的组织经历会一起删除，人物文档和联系人不会删除。`)) return;
+        if (!await askConfirm(`确定删除组织「${org.name}」？成员的组织经历会一起删除，人物文档和联系人不会删除。`)) return;
         orgBusy = true;
         try {
             await removeMembershipsForOrg(plugin, org.id);
@@ -760,7 +779,7 @@
         if (!settings || !orgDetail || orgBusy) return;
         const contact = contacts.find((item) => item.docId === membership.personDocId);
         if (!contact) return;
-        if (!window.confirm(`把「${contact.name}」的这段组织经历移出「${orgDetail.name}」？`)) return;
+        if (!await askConfirm(`把「${contact.name}」的这段组织经历移出「${orgDetail.name}」？`)) return;
         orgBusy = true;
         try {
             await removeMembership(plugin, membership.id);
@@ -871,7 +890,7 @@
     }
 
     async function deleteAnniversary(item: AnniversaryInfo) {
-        if (!window.confirm(`删除「${item.anniversary.title}」这个纪念日？`)) return;
+        if (!await askConfirm(`删除「${item.anniversary.title}」这个纪念日？`)) return;
         try {
             await removeAnniversary(plugin, item.anniversary.id);
             await refresh();
@@ -926,7 +945,7 @@
     }
 
     async function deleteLedger(entry: LedgerEntry) {
-        if (!window.confirm("删除这条往来账单？")) return;
+        if (!await askConfirm("删除这条往来账单？")) return;
         try {
             await removeLedgerEntry(plugin, entry.id);
             await refresh();
@@ -1031,7 +1050,7 @@
         const message = deleteDocument
             ? `确定删除「${contact.name}」并同时删除人物文档？此操作不可恢复。`
             : `确定从人脉移除「${contact.name}」？人物文档会保留。`;
-        if (!window.confirm(message)) return;
+        if (!await askConfirm(message)) return;
         try {
             await deleteContact(settings, contact, deleteDocument);
             await removeMembershipsForPerson(plugin, contact.docId);
@@ -1147,7 +1166,7 @@
     async function deleteCalendarInteractions(ids: string[]) {
         if (!ids.length) return;
         const message = ids.length > 1 ? `删除这组共 ${ids.length} 条互动记录？` : "删除这条互动记录？";
-        if (!window.confirm(message)) return;
+        if (!await askConfirm(message)) return;
         try {
             const docIds = [...new Set(store.events.filter((event) => ids.includes(event.id)).map((event) => event.docId))];
             for (const id of ids) await removeInteraction(plugin, id);
@@ -1161,7 +1180,7 @@
     }
 
     async function deleteInteraction(id: string) {
-        if (!window.confirm("删除这条互动记录？")) return;
+        if (!await askConfirm("删除这条互动记录？")) return;
         try {
             const event = store.events.find((item) => item.id === id);
             await removeInteraction(plugin, id);
@@ -1298,7 +1317,7 @@
 
     async function reinitialize() {
         if (!settings) return;
-        if (!window.confirm("重新扫描会按当前笔记本复用已有文档和数据库，不会删除内容。继续？")) return;
+        if (!await askConfirm("重新扫描会按当前笔记本复用已有文档和数据库，不会删除内容。继续？")) return;
         try {
             const current = settings;
             const initialized = await initializeWorkspace(plugin, current.notebookName);
@@ -1397,7 +1416,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.7 · 本地优先</span>
+                <span>v1.1.8 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
@@ -1742,6 +1761,16 @@
         </Modal>
     {/if}
 
+{/if}
+
+{#if confirmState}
+    <Modal title={confirmState.title} showFooter={false} onClose={() => answerConfirm(false)}>
+        <p class="rm-confirm-message">{confirmState.message}</p>
+        <div class="rm-unsaved-actions">
+            <button class={confirmState.danger ? "rm-btn rm-btn-danger" : "rm-btn rm-btn-primary"} type="button" on:click={() => answerConfirm(true)}>{confirmState.confirmLabel}</button>
+            <button class="rm-btn" type="button" on:click={() => answerConfirm(false)}>取消</button>
+        </div>
+    </Modal>
 {/if}
 
 <div class="rm-toasts">
