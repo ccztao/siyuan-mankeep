@@ -5032,3 +5032,28 @@
         font-size: 11px;
     }
 }
+
+.rm-refresh-progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.rm-refresh-progress span {
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--rm-primary);
+    animation: rm-refresh-slide 1s ease-in-out infinite;
+}
+
+@keyframes rm-refresh-slide {
+    from { transform: translateX(-120%); }
+    to { transform: translateX(320%); }
+}

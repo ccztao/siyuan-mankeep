@@ -16,11 +16,9 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.8
+### 1.1.9
 
-- Switched the mobile home stat cards to a single column.
-- Replaced all native confirm prompts with a consistent styled confirmation modal.
-- Fixed the relationship graph toolbar overflowing on phones.
+- Added a global refresh progress indicator with an accessible status announcement.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 
