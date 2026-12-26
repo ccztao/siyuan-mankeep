@@ -5057,3 +5057,11 @@
     from { transform: translateX(-120%); }
     to { transform: translateX(320%); }
 }
+
+.rm-person-card,
+.rm-org-card,
+.rm-detail,
+.rm-table td,
+.rm-list {
+    overflow-wrap: anywhere;
+}

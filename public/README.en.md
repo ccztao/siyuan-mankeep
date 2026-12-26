@@ -16,9 +16,10 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.9
+### 1.1.10
 
-- Added a global refresh progress indicator with an accessible status announcement.
+- Delete confirmations for ledger entries and interactions now show the contact and item/date.
+- Long names, addresses, tags, phone numbers and emails now wrap safely inside cards and tables.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

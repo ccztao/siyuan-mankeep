@@ -945,7 +945,9 @@
     }
 
     async function deleteLedger(entry: LedgerEntry) {
-        if (!await askConfirm("删除这条往来账单？")) return;
+        const who = contacts.find((contact) => contact.docId === entry.personDocId)?.name ?? "该联系人";
+        const what = entry.content.trim() || "未命名账单";
+        if (!await askConfirm(`删除「${who}」的往来账单「${what}」？`)) return;
         try {
             await removeLedgerEntry(plugin, entry.id);
             await refresh();
@@ -1165,7 +1167,10 @@
 
     async function deleteCalendarInteractions(ids: string[]) {
         if (!ids.length) return;
-        const message = ids.length > 1 ? `删除这组共 ${ids.length} 条互动记录？` : "删除这条互动记录？";
+        const events = store.events.filter((event) => ids.includes(event.id));
+        const message = ids.length > 1
+            ? `删除这组共 ${ids.length} 条互动记录？`
+            : `删除「${contacts.find((contact) => contact.docId === events[0]?.docId)?.name ?? "该联系人"}」在 ${events[0]?.date ?? "未知日期"} 的互动记录？`;
         if (!await askConfirm(message)) return;
         try {
             const docIds = [...new Set(store.events.filter((event) => ids.includes(event.id)).map((event) => event.docId))];
@@ -1180,7 +1185,9 @@
     }
 
     async function deleteInteraction(id: string) {
-        if (!await askConfirm("删除这条互动记录？")) return;
+        const event = store.events.find((item) => item.id === id);
+        const who = contacts.find((contact) => contact.docId === event?.docId)?.name ?? "该联系人";
+        if (!await askConfirm(`删除「${who}」在 ${event?.date ?? "未知日期"} 的互动记录？`)) return;
         try {
             const event = store.events.find((item) => item.id === id);
             await removeInteraction(plugin, id);
@@ -1419,7 +1426,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.9 · 本地优先</span>
+                <span>v1.1.10 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
