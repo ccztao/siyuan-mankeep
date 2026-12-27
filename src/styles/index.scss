@@ -5065,3 +5065,67 @@
 .rm-list {
     overflow-wrap: anywhere;
 }
+
+/* 手机端编辑弹窗：键盘弹出时保持标题和底部按钮可见，并让内容区可滚动。 */
+@media (max-width: 760px) {
+    .rm-modal-backdrop {
+        height: 100dvh;
+    }
+
+    .rm-modal {
+        max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    }
+
+    .rm-modal-head {
+        flex: 0 0 auto;
+        padding: max(14px, env(safe-area-inset-top)) 16px 12px;
+    }
+
+    .rm-modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: 14px 16px;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .rm-modal-foot {
+        flex: 0 0 auto;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .rm-modal-body input,
+    .rm-modal-body textarea,
+    .rm-modal-body select,
+    .rm-modal-body button {
+        scroll-margin-bottom: 110px;
+    }
+}
+
+/* 手机端空状态：统一内边距、图标尺寸和操作按钮间距。 */
+@media (max-width: 560px) {
+    .rm-empty {
+        padding: 36px 16px;
+        border-radius: 16px;
+    }
+
+    .rm-empty-mark {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        margin-bottom: 4px;
+    }
+
+    .rm-empty strong {
+        font-size: 14px;
+    }
+
+    .rm-empty p {
+        font-size: 12.5px;
+        line-height: 1.6;
+    }
+
+    .rm-empty .rm-btn {
+        margin-top: 10px;
+    }
+}

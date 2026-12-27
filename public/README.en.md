@@ -16,10 +16,10 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.10
+### 1.1.11
 
-- Delete confirmations for ledger entries and interactions now show the contact and item/date.
-- Long names, addresses, tags, phone numbers and emails now wrap safely inside cards and tables.
+- Mobile edit dialogs now respect safe areas and soft-keyboard resizing, with scrollable content and protected footer actions.
+- Standardized mobile empty-state spacing, icon sizing and action buttons.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 
