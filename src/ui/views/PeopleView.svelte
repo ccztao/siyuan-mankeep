@@ -30,6 +30,7 @@
     export let onAdd: () => void = () => {};
     export let onEdit: (contact: Contact) => void = () => {};
     export let onDelete: (contact: Contact) => void = () => {};
+    export let onClearFilters: () => void = () => {};
 
     let recentFilter: "all" | "7" | "30" | "90" | "never" = "all";
     $: filtered = Boolean(query.trim() || group || recentFilter !== "all");
@@ -127,6 +128,8 @@
             <p>{filtered ? "换个关键词或清空筛选试试。" : "新建第一个人，或从 vCard 导入通讯录。一人一篇文档，资料会同步到原生数据库。"}</p>
             {#if !filtered}
                 <button class="rm-btn rm-btn-primary" type="button" on:click={onAdd} style="margin-top:10px">新建联系人</button>
+            {:else}
+                <button class="rm-btn" type="button" on:click={() => { recentFilter = "all"; onClearFilters(); }} style="margin-top:10px">清空搜索与筛选</button>
             {/if}
         </div>
     {:else if layout === "table"}

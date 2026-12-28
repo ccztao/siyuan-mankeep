@@ -100,6 +100,10 @@
     $: topSearchValue = getTopSearchValue(view, { home: homeQuery, people: query, orgs: orgQuery, graph: graphQuery, map: mapQuery });
     $: topSearchPlaceholder = getTopSearchPlaceholder(view);
 
+    function clearPeopleFilters() { query = ""; settledQuery = ""; groupFilter = ""; }
+    function clearOrgFilters() { orgQuery = ""; }
+    function clearMapFilters() { mapQuery = ""; }
+
     function setTopSearch(value: string) {
         if (view === "home") homeQuery = value;
         else if (view === "people") query = value;
@@ -1426,7 +1430,7 @@
                 </button>
             </nav>
             <div class="rm-sidebar-footer">
-                <span>v1.1.11 · 本地优先</span>
+                <span>v1.1.12 · 本地优先</span>
                 <span>{contacts.length} 位联系人</span>
             </div>
         </aside>
@@ -1530,9 +1534,9 @@
                 {:else if view === "graph"}
                     <GraphView {contacts} {organizations} {memberships} selfDocId={settings.selfDocId} searchQuery={graphQuery} onOpenPerson={openPerson} onOpenOrg={openOrg} />
                 {:else if view === "map"}
-                    <MapView {contacts} {organizations} {memberships} {mapProvider} mapDefaultRegion={settings.mapDefaultRegion} bind:query={mapQuery} onOpenContact={openPerson} onOpenOrg={(orgId) => { const org = organizations.find((item) => item.id === orgId); if (org) openOrg(org); }} onResolveHomeGeo={resolveHomeGeo} onResolveWorkGeo={resolveWorkGeo} />
+                    <MapView {contacts} {organizations} {memberships} {mapProvider} mapDefaultRegion={settings.mapDefaultRegion} bind:query={mapQuery} onClearFilters={clearMapFilters} onOpenContact={openPerson} onOpenOrg={(orgId) => { const org = organizations.find((item) => item.id === orgId); if (org) openOrg(org); }} onResolveHomeGeo={resolveHomeGeo} onResolveWorkGeo={resolveWorkGeo} />
                 {:else if view === "orgs"}
-                    <OrgsView {organizations} {contacts} {memberships} {mapProvider} bind:query={orgQuery} onOpenOrg={openOrg} onCreate={startCreateOrg} />
+                    <OrgsView {organizations} {contacts} {memberships} {mapProvider} bind:query={orgQuery} onClearFilters={clearOrgFilters} onOpenOrg={openOrg} onCreate={startCreateOrg} />
                 {:else}
                     <SettingsView
                         {settings}

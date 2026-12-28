@@ -16,10 +16,9 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.11
+### 1.1.12
 
-- Mobile edit dialogs now respect safe areas and soft-keyboard resizing, with scrollable content and protected footer actions.
-- Standardized mobile empty-state spacing, icon sizing and action buttons.
+- Empty search results now offer a one-click reset of all search and filter conditions on Contacts, Organizations and Map.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

@@ -17,6 +17,7 @@
     export let mapDefaultRegion = "";
     export let onResolveHomeGeo: (docIds: string[], point: { lng: number; lat: number }, address: string) => Promise<void> = async () => {};
     export let onResolveWorkGeo: (orgId: string, point: { lng: number; lat: number }, address: string) => Promise<void> = async () => {};
+    export let onClearFilters: () => void = () => {};
 
     interface AddressGroup {
         id: string;
@@ -251,6 +252,7 @@
             <div class="rm-empty-mark"><Search size={24} strokeWidth={1.7} /></div>
             <strong>没有匹配的地址</strong>
             <p>换个关键词，或切换地址类型。</p>
+            <button class="rm-btn" type="button" on:click={() => { filter = "all"; scopeMode = "all"; onClearFilters(); }} style="margin-top:10px">清空搜索与筛选</button>
         </div>
     {:else}
         <div class="rm-map-grid">

@@ -12,6 +12,7 @@
     export let memberships: OrgMembership[] = [];
     export let onOpenOrg: (org: Organization) => void = () => {};
     export let onCreate: () => void = () => {};
+    export let onClearFilters: () => void = () => {};
     export let mapProvider: MapProvider = "amap";
 
     let kind = "";
@@ -87,6 +88,7 @@
             <div class="rm-empty-mark">⌕</div>
             <strong>没有匹配的组织</strong>
             <p>换个关键词，或切换组织类型。</p>
+            <button class="rm-btn" type="button" on:click={() => { kind = ""; onClearFilters(); }} style="margin-top:10px">清空搜索与筛选</button>
         </div>
     {:else}
         <div class="rm-org-grid">
