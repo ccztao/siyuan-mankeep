@@ -5129,3 +5129,24 @@
         margin-top: 10px;
     }
 }
+
+.rm-json-preview {
+    margin-top: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--rm-border);
+    border-radius: 12px;
+    background: var(--rm-surface-2);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.rm-json-preview ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    color: var(--rm-danger);
+}
+
+.rm-json-preview p {
+    margin: 4px 0 0;
+}

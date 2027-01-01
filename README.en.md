@@ -16,9 +16,9 @@ Local-first · native database · exportable and recoverable · no telemetry
 
 ## Recent updates
 
-### 1.1.12
+### 1.1.13
 
-- Empty search results now offer a one-click reset of all search and filter conditions on Contacts, Organizations and Map.
+- Settings → Data Export now has Check JSON Backup: validates structure, version and array fields, and previews counts for contacts, organizations, memberships, interactions, anniversaries and ledger entries.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history and release notes.
 

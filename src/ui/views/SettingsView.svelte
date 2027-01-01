@@ -6,6 +6,7 @@
     import Select from "../components/Select.svelte";
     import RegionPicker from "../components/RegionPicker.svelte";
     import { getDiagnosticReport } from "../../services/diagnostics";
+    import { previewJsonExport, type JsonImportPreview } from "../../services/jsonImport";
 
     export let settings: ContactsSettings;
     export let contacts: Contact[] = [];
@@ -69,6 +70,21 @@
         });
     }
 
+    let jsonInput: HTMLInputElement | null = null;
+    let jsonPreview: JsonImportPreview | null = null;
+    let jsonFileName = "";
+    async function readJsonPreview(event: Event) {
+        const input = event.currentTarget as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+        jsonFileName = file.name;
+        try {
+            jsonPreview = previewJsonExport(await file.text());
+        } catch (error) {
+            jsonPreview = { valid: false, errors: [error instanceof Error ? error.message : String(error)], version: null, exportedAt: "", counts: { contacts: 0, organizations: 0, memberships: 0, interactions: 0, anniversaries: 0, ledger: 0 }, warnings: [] };
+        }
+        input.value = "";
+    }
     let diagnosticCopied = false;
     let diagnosticTimer = 0;
     onDestroy(() => window.clearTimeout(diagnosticTimer));
@@ -162,10 +178,12 @@
 
         <section class="rm-panel">
             <h2>数据出口</h2>
-            <p class="rm-desc">vCard 只含联系人资料。JSON 导出包含互动、纪念日、往来账单、组织档案和组织经历；联系人人物文档和数据库属于思源原生数据，不包含在 JSON 里。</p>
+            <p class="rm-desc">vCard 只含联系人资料。JSON 导出包含联系人、互动、纪念日、往来账单、组织档案和组织经历；人物文档本身属于思源原生数据，不在 JSON 里。</p>
             <div class="rm-settings-actions">
                 <button class="rm-btn" type="button" on:click={onExportVCard}>导出全部 vCard</button>
                 <button class="rm-btn" type="button" on:click={onExportJson}>导出 JSON 备份</button>
+                <button class="rm-btn" type="button" on:click={() => jsonInput?.click()}>检查 JSON 备份</button>
+                <input bind:this={jsonInput} type="file" accept=".json,application/json" style="display:none" on:change={readJsonPreview} />
                 <button class="rm-btn" type="button" on:click={onImport}>导入 vCard</button>
             </div>
             <div class="rm-settings-actions" style="margin-top:8px">
@@ -175,6 +193,19 @@
             <div class="rm-settings-actions" style="margin-top:8px">
                 <button class="rm-btn" type="button" on:click={onSyncInteractionDocs} disabled={syncingInteractionDocs}>{syncingInteractionDocs ? "同步中…" : "同步互动到个人文档"}</button>
             </div>
+            {#if jsonPreview}
+                <div class="rm-json-preview" role="status" aria-live="polite">
+                    <strong>{jsonFileName}：{jsonPreview.valid ? "结构有效" : "无法导入"}</strong>
+                    {#if jsonPreview.exportedAt}<p class="rm-hint">导出时间：{jsonPreview.exportedAt}</p>{/if}
+                    {#if jsonPreview.valid}
+                        <p>联系人 {jsonPreview.counts.contacts} · 组织 {jsonPreview.counts.organizations} · 经历 {jsonPreview.counts.memberships} · 互动 {jsonPreview.counts.interactions} · 纪念日 {jsonPreview.counts.anniversaries} · 账单 {jsonPreview.counts.ledger}</p>
+                    {:else}
+                        <ul>{#each jsonPreview.errors as error}<li>{error}</li>{/each}</ul>
+                    {/if}
+                    {#each jsonPreview.warnings as warning}<p class="rm-hint">注意：{warning}</p>{/each}
+                    <p class="rm-hint">当前仅校验文件结构，不会修改任何数据。</p>
+                </div>
+            {/if}
             <p class="rm-hint" style="margin-top:10px">互动、纪念日、账单、组织档案/经历与 Logo 会自动镜像到「人脉数据备份」文档。即使清理了插件私有数据，只要联系人文档、联系人总表数据库和这份备份文档还在，重装后选择原笔记本初始化，再从这里恢复，业务数据可以完整找回。主题偏好不在备份中。</p>
         </section>
 
@@ -280,7 +311,7 @@
             <h2>关于</h2>
             <p class="rm-desc">Mankeep · 一个轻量的思源联系人管理插件。</p>
             <dl class="rm-kv">
-                <dt>版本</dt><dd>1.1.12</dd>
+                <dt>版本</dt><dd>1.1.13</dd>
                 <dt>模型</dt><dd>一人一文档 + 原生数据库</dd>
             </dl>
             <p class="rm-hint">插件不发送遥测。</p>
